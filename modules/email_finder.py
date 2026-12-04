@@ -1,7 +1,7 @@
 """Optional Hunter.io helper for authorized domain/company email discovery."""
 
 import os
-from typing import Any
+from typing import Any, cast
 
 import requests
 
@@ -36,7 +36,7 @@ def find_email_with_hunter(
             "https://api.hunter.io/v2/email-finder", params=params, timeout=15
         )
         if res.status_code == 200:
-            return res.json()
+            return cast(dict[str, Any], res.json())
         print(f"[!] Hunter API error: {res.status_code}")
         return {"error": f"Hunter error {res.status_code}"}
     except requests.RequestException as exc:

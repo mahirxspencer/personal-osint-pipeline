@@ -10,6 +10,11 @@ readme = "README.md"
 requires-python = ">=3.11"
 dynamic = ["dependencies"]
 
+[project.optional-dependencies]
+# modules/socialscan_lookup.py imports socialscan, which is not a runtime
+# dependency of the pipeline. Install this extra to use that helper.
+socialscan = ["socialscan>=2.0"]
+
 [project.scripts]
 osint-pipeline = "run_pipeline:main"
 
@@ -33,9 +38,8 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
 python_version = "3.11"
-# Typed surface = the code the CLI actually runs. The optional helper modules
-# (email_finder, phone_lookup, socialscan_lookup, veriphone) are not reachable
-# from the pipeline and are not type-checked yet.
+# Typed surface = the code the CLI actually runs, plus the standalone helpers
+# that do not depend on an untyped third-party package (socialscan).
 files = [
     "run_pipeline.py",
     "modules/util.py",
@@ -46,6 +50,8 @@ files = [
     "modules/compare_runs.py",
     "modules/verify_profiles.py",
     "modules/check_breaches.py",
+    "modules/veriphone.py",
+    "modules/email_finder.py",
 ]
 strict = true
 warn_unused_ignores = true

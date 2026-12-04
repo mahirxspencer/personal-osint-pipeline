@@ -13,7 +13,7 @@ Do not use this for stalking, harassment, doxxing, unauthorized surveillance, or
 - Email reputation check through EmailRep
 - Username discovery through Sherlock
 - Optional breach summary check through BreachDirectory/RapidAPI
-- Optional Hunter.io and Numverify helper modules
+- Standalone Hunter.io and Veriphone helper modules, plus an optional SocialScan extra
 - Risk scoring based on username reuse, suspicious email reputation, and breach summary
 - HTML report generation with optional PDF export
 - Docker support
@@ -28,7 +28,7 @@ personal-osint-pipeline/
 │   ├── email_finder.py
 │   ├── enrich_social.py
 │   ├── enumerate_identity.py
-│   ├── phone_lookup.py
+│   ├── veriphone.py
 │   ├── report.py
 │   ├── socialscan_lookup.py
 │   ├── util.py
@@ -67,10 +67,13 @@ Copy `.env.example` to `.env` and fill in only the keys you need. Never commit r
 ```bash
 EMAILREP_API_KEY=your_emailrep_key_here      # required for email reputation
 RAPIDAPI_KEY=your_rapidapi_key_here          # only with --use-breach-api
-NUMVERIFY_API_KEY=your_numverify_key_here    # optional phone module
-VERIPHONE_API_KEY=your_veriphone_key_here    # optional phone module
+VERIPHONE_API_KEY=your_veriphone_key_here    # standalone phone helper
 HUNTER_API_KEY=your_hunter_key_here          # optional email finder module
 ```
+
+The Veriphone, Hunter and SocialScan helpers are standalone: `run_pipeline.py`
+never calls them, so they are not affected by a missing key. SocialScan also needs
+its optional extra, `pip install "personal-osint-pipeline[socialscan]"`.
 
 `.env` is loaded automatically when the CLI starts. When a key is missing the
 run still completes, but the report marks that source as unavailable and says
