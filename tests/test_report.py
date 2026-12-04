@@ -122,3 +122,40 @@ def test_generation_is_atomic(tmp_path: Path) -> None:
 
     assert not list(tmp_path.glob("*.tmp"))
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_non_http_profile_urls_are_not_rendered_as_links(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        platforms_found=3,
+        platforms=[
+            {"name": "Evil", "url": "javascript:alert(1)", "http_status": 200},
+            {"name": "Data", "url": "data:text/html,<script>alert(1)</script>"},
+            {"name": "Smuggled", "url": "java\nscript:alert(1)"},
+        ],
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert 'href="javascript' not in html.lower()
+    assert 'href="data' not in html.lower()
+    assert 'href="java' not in html.lower()
+    # The addresses are still shown so an analyst can see what was rejected.
+    assert "javascript:alert(1)" in html
+
+
+def test_profile_url_fallback_list_is_sanitised(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        platforms=[],
+        profile_urls=["javascript:alert(1)", "https://www.github.com/janedoe"],
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert 'href="javascript:alert(1)"' not in html
+    assert '<a href="https://www.github.com/janedoe"' in html

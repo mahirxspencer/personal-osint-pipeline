@@ -22,6 +22,30 @@ def _coerce_score(value: Any) -> int | None:
         return None
 
 
+def _safe_url(value: Any) -> str:
+    """Return the URL only if it is a plain http(s) link, otherwise "".
+
+    Profile URLs come from third-party data, so anything carrying another
+    scheme (javascript:, data:, vbscript:, file:) is refused instead of being
+    written into an href. Whitespace and control characters are rejected too,
+    since browsers strip them and ``java\nscript:`` would otherwise smuggle a
+    scheme past the check.
+    """
+    if not isinstance(value, str):
+        return ""
+    candidate = value.strip()
+    if not candidate:
+        return ""
+    if any(char.isspace() or ord(char) < 0x20 for char in candidate):
+        return ""
+    scheme, separator, rest = candidate.partition(":")
+    if not separator or scheme.lower() not in {"http", "https"}:
+        return ""
+    if not rest.startswith("//") or not rest.strip("/"):
+        return ""
+    return candidate
+
+
 def generate_report(
     output_dir: str | Path = "output", templates_dir: str | Path = "templates"
 ) -> str | None:
@@ -39,6 +63,7 @@ def generate_report(
         loader=FileSystemLoader(str(templates_dir)),
         autoescape=select_autoescape(["html", "xml"]),
     )
+    env.filters["safe_url"] = _safe_url
     template = env.get_template("report_template.html")
 
     complete = data.get("assessment_complete", True) is not False

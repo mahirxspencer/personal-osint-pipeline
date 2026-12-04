@@ -115,8 +115,8 @@
             {% for platform in platforms %}
             <tr>
                 <td>{{ platform.name }}</td>
-                <td><a href="{{ platform.url }}" target="_blank"
-                        rel="noopener noreferrer">{{ platform.url }}</a></td>
+                <td>{% set href = platform.url|safe_url %}{% if href %}<a href="{{ href }}" target="_blank"
+                        rel="noopener noreferrer">{{ platform.url }}</a>{% else %}{{ platform.url }}{% endif %}</td>
                 <td>{{ platform.http_status if platform.http_status is not none else "n/a" }}</td>
             </tr>
             {% endfor %}
@@ -124,7 +124,7 @@
         {% elif profile_urls %}
         <ul>
             {% for url in profile_urls %}
-            <li><a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }}</a></li>
+            {% set href = url|safe_url %}<li>{% if href %}<a href="{{ href }}" target="_blank" rel="noopener noreferrer">{{ url }}</a>{% else %}{{ url }}{% endif %}</li>
             {% endfor %}
         </ul>
         {% else %}
