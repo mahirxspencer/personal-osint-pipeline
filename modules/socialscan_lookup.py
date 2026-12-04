@@ -1,6 +1,6 @@
 """Optional SocialScan lookup helper."""
 
-from typing import Any, Dict, List
+from typing import Any
 
 try:
     from socialscan.util import Platforms, sync_execute_queries
@@ -9,7 +9,7 @@ except ImportError:  # pragma: no cover
     sync_execute_queries = None
 
 
-def socialscan_lookup(username: str) -> List[Dict[str, Any]]:
+def socialscan_lookup(username: str) -> list[dict[str, Any]]:
     if Platforms is None or sync_execute_queries is None:
         print("[!] socialscan is not installed. Run: pip install socialscan")
         return []

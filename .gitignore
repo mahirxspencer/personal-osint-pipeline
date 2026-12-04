@@ -10,6 +10,9 @@ credentials.json
 *.key
 *.pem
 
+# Local PII scratch output (contains real phone/email data)
+phoneresults.txt
+
 # Python cache
 __pycache__/
 *.py[cod]
@@ -26,6 +29,9 @@ build/
 dist/
 *.egg-info/
 .eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Reports and generated output
 reports/
@@ -33,7 +39,6 @@ output/
 outputs/
 results/
 generated_reports/
-*.html
 *.pdf
 
 # Keep sample reports only if intentionally fake

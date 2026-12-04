@@ -1,18 +1,18 @@
 """Optional phone-number validation using Numverify."""
 
 import os
-from typing import Any, Dict
+from typing import Any
 
 import requests
 
 
-def lookup_phone(phone_number: str, api_key: str | None = None) -> Dict[str, Any]:
+def lookup_phone(phone_number: str, api_key: str | None = None) -> dict[str, Any]:
     api_key = api_key or os.getenv("NUMVERIFY_API_KEY")
     if not api_key:
         return {"error": "Missing NUMVERIFY_API_KEY"}
 
     print(f"[+] Looking up phone number: {phone_number}")
-    url = "http://apilayer.net/api/validate"
+    url = "https://apilayer.net/api/validate"
     params = {"access_key": api_key, "number": phone_number}
 
     try:

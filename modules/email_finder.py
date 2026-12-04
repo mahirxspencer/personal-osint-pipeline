@@ -1,7 +1,7 @@
 """Optional Hunter.io helper for authorized domain/company email discovery."""
 
 import os
-from typing import Any, Dict
+from typing import Any
 
 import requests
 
@@ -12,7 +12,7 @@ def find_email_with_hunter(
     domain: str | None = None,
     company: str | None = None,
     api_key: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     api_key = api_key or os.getenv("HUNTER_API_KEY")
     if not api_key:
         return {"error": "Missing HUNTER_API_KEY"}

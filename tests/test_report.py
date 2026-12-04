@@ -1,0 +1,124 @@
+"""Report rendering: filenames, escaping and degraded states."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from modules.report import GREY, generate_report
+
+TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+
+
+def _seed(output_dir: Path, **overrides: object) -> None:
+    data: dict[str, object] = {
+        "username": "janedoe",
+        "email": "janedoe@example.com",
+        "platforms_found": 0,
+        "reused_across_platforms": False,
+        "email_reputation": "low",
+        "email_suspicious": False,
+        "email_breached": "Not checked",
+        "breach_count": 0,
+        "risk_score": 0,
+        "flag": "Low Risk",
+        "assessment_complete": True,
+        "sources": {"sherlock": {"status": "ok", "detail": ""}},
+        "warnings": [],
+        "platforms": [],
+        "profile_urls": [],
+        "notes": [],
+    }
+    data.update(overrides)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "analysis_result.json").write_text(
+        json.dumps(data), encoding="utf-8"
+    )
+
+
+def test_report_filename_is_derived_from_a_safe_slug(tmp_path: Path) -> None:
+    _seed(tmp_path, username="../../x<y>")
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    path = Path(result)
+    assert path.parent == tmp_path
+    assert path.name == "report_x_y.html"
+
+
+def test_non_numeric_score_does_not_crash(tmp_path: Path) -> None:
+    _seed(tmp_path, risk_score="High")
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "n/a" in html
+    assert GREY in html
+
+
+def test_incomplete_assessment_is_labelled(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        assessment_complete=False,
+        risk_score=None,
+        flag="Incomplete - not assessed",
+        warnings=["Username discovery did not run."],
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "Incomplete - not assessed" in html
+    assert "No score is reported" in html
+    assert "Username discovery did not run." in html
+    assert GREY in html
+
+
+def test_html_is_escaped(tmp_path: Path) -> None:
+    _seed(tmp_path, notes=["<img src=x onerror=alert(1)>"])
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "&lt;img src=x" in html
+    assert "<img src=x" not in html
+
+
+def test_platform_table_renders_http_status(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        platforms_found=1,
+        platforms=[
+            {
+                "name": "GitHub",
+                "url": "https://www.github.com/janedoe",
+                "http_status": 200,
+                "response_time_s": 0.4,
+            }
+        ],
+        profile_urls=["https://www.github.com/janedoe"],
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "<td>GitHub</td>" in html
+    assert ">200<" in html
+
+
+def test_missing_analysis_returns_none(tmp_path: Path) -> None:
+    assert generate_report(output_dir=tmp_path, templates_dir=TEMPLATES) is None
+
+
+def test_generation_is_atomic(tmp_path: Path) -> None:
+    _seed(tmp_path)
+
+    generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert not list(tmp_path.glob("*.tmp"))
+    assert not list(tmp_path.glob(".*.tmp"))

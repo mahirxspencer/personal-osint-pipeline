@@ -16,8 +16,9 @@ ENV PIPX_HOME=/opt/pipx
 ENV PIPX_BIN_DIR=/usr/local/bin
 ENV PATH="$PIPX_BIN_DIR:$PATH"
 
+# Sherlock >= 0.16 is required: the pipeline reads its CSV output.
 RUN python -m pip install --no-cache-dir --upgrade pip pipx \
-    && pipx install git+https://github.com/sherlock-project/sherlock.git
+    && pipx install "sherlock-project>=0.16"
 
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt

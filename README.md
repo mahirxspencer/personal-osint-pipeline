@@ -49,10 +49,11 @@ source .venv/bin/activate  # macOS/Linux
 pip install -r requirements.txt
 ```
 
-Sherlock must also be installed and available on your PATH for username discovery:
+Sherlock must also be installed and available on your PATH for username discovery.
+Version 0.16 or newer is required, because results are read from Sherlock's CSV output:
 
 ```bash
-pipx install git+https://github.com/sherlock-project/sherlock.git
+pipx install "sherlock-project>=0.16"
 ```
 
 ## Environment variables
@@ -60,10 +61,16 @@ pipx install git+https://github.com/sherlock-project/sherlock.git
 Copy `.env.example` to `.env` and fill in only the keys you need. Never commit real keys.
 
 ```bash
-RAPIDAPI_KEY=your_rapidapi_key_here
-NUMVERIFY_API_KEY=your_numverify_key_here
-HUNTER_API_KEY=your_hunter_key_here
+EMAILREP_API_KEY=your_emailrep_key_here      # required for email reputation
+RAPIDAPI_KEY=your_rapidapi_key_here          # only with --use-breach-api
+NUMVERIFY_API_KEY=your_numverify_key_here    # optional phone module
+VERIPHONE_API_KEY=your_veriphone_key_here    # optional phone module
+HUNTER_API_KEY=your_hunter_key_here          # optional email finder module
 ```
+
+`.env` is loaded automatically when the CLI starts. When a key is missing the
+run still completes, but the report marks that source as unavailable and says
+the score may understate exposure.
 
 ## Run the pipeline
 
@@ -82,6 +89,29 @@ Custom output directory:
 ```bash
 python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@example.com --output-dir reports/janedoe
 ```
+
+## Exit codes
+
+| Code | Meaning |
+| ---- | ------- |
+| `0` | Pipeline completed and a report was written |
+| `1` | A stage failed (bad output directory, missing analysis input, report error) |
+| `2` | Invalid arguments (empty name, malformed username or email) |
+
+An incomplete assessment (for example Sherlock is not installed) exits `0` but
+reports `Incomplete - not assessed` instead of a risk verdict.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+mypy
+pytest
+```
+
+The test suite is hermetic: network calls are mocked and Sherlock is faked, so
+it passes offline in CI.
 
 ## Docker
 

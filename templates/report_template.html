@@ -16,6 +16,10 @@
             color: #444;
         }
 
+        h2 {
+            margin-top: 0;
+        }
+
         .section {
             margin-bottom: 2em;
         }
@@ -36,6 +40,11 @@
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
         }
 
+        .warn {
+            background: #fff7ed;
+            border-left: 4px solid #d97706;
+        }
+
         .risk {
             font-weight: bold;
         }
@@ -44,11 +53,49 @@
             color: #666;
             font-size: 0.9em;
         }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95em;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 0.4em 0.5em;
+            border-bottom: 1px solid #eee;
+            word-break: break-word;
+        }
+
+        th {
+            color: #555;
+            font-weight: bold;
+        }
+
+        .status-ok {
+            color: #15803d;
+        }
+
+        .status-bad {
+            color: #b91c1c;
+        }
     </style>
 </head>
 
 <body>
     <h1>OSINT Profile Report</h1>
+
+    {% if warnings %}
+    <div class="section box warn">
+        <h2>Incomplete or degraded</h2>
+        <ul>
+            {% for warning in warnings %}
+            <li>{{ warning }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
 
     <div class="section box">
         <h2>Subject</h2>
@@ -58,14 +105,30 @@
 
     <div class="section box">
         <h2>Online Profiles ({{ platforms_found }})</h2>
-        {% if profile_urls %}
+        {% if platforms %}
+        <table>
+            <tr>
+                <th>Platform</th>
+                <th>Profile URL</th>
+                <th>HTTP</th>
+            </tr>
+            {% for platform in platforms %}
+            <tr>
+                <td>{{ platform.name }}</td>
+                <td><a href="{{ platform.url }}" target="_blank"
+                        rel="noopener noreferrer">{{ platform.url }}</a></td>
+                <td>{{ platform.http_status if platform.http_status is not none else "n/a" }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% elif profile_urls %}
         <ul>
             {% for url in profile_urls %}
             <li><a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }}</a></li>
             {% endfor %}
         </ul>
         {% else %}
-        <p>No profiles found, or Sherlock was not available.</p>
+        <p>No profiles found, or discovery did not run.</p>
         {% endif %}
         <p class="small">Profile matches are leads and should be manually verified.</p>
     </div>
@@ -79,9 +142,25 @@
         <p><strong>Breach Count:</strong> {{ breach_count }}</p>
         <p><strong>Risk Score:</strong>
             <span class="risk" style="color: {{ risk_color }};">
-                {{ risk_score }} - {{ flag }}
+                {{ risk_score if risk_score is not none else "n/a" }} - {{ flag }}
             </span>
         </p>
+        {% if not assessment_complete %}
+        <p class="small">No score is reported because at least one data source did not run.</p>
+        {% endif %}
+    </div>
+
+    <div class="section box">
+        <h2>Data Sources</h2>
+        <ul>
+            {% for source, status in sources.items() %}
+            <li>
+                <strong>{{ source }}</strong>:
+                <span class="{{ 'status-ok' if status.status == 'ok' else 'status-bad' }}">{{ status.status }}</span>
+                {% if status.detail %}<span class="small"> - {{ status.detail }}</span>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
     </div>
 
     {% if notes %}

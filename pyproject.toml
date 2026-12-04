@@ -1,0 +1,34 @@
+# Tool configuration only; this project is still a plain script + modules tree.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [".venv", "templates"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+# Typed surface = the code the CLI actually runs. The optional helper modules
+# (email_finder, phone_lookup, socialscan_lookup, veriphone) are not reachable
+# from the pipeline and are not type-checked yet.
+files = [
+    "run_pipeline.py",
+    "modules/util.py",
+    "modules/enumerate_identity.py",
+    "modules/enrich_social.py",
+    "modules/analyze_risk.py",
+    "modules/report.py",
+    "modules/check_breaches.py",
+]
+strict = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["pdfkit.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

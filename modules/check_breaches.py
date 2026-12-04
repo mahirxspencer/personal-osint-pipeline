@@ -5,15 +5,14 @@ summary metadata so reports stay safer to share.
 """
 
 import os
-from typing import Any, Dict
+from typing import Any
 
 import requests
-
 
 BREACHDIRECTORY_URL = "https://breachdirectory.p.rapidapi.com/"
 
 
-def check_breachdirectory(email: str, api_key: str | None = None) -> Dict[str, Any]:
+def check_breachdirectory(email: str, api_key: str | None = None) -> dict[str, Any]:
     api_key = api_key or os.getenv("RAPIDAPI_KEY")
     if not api_key:
         return {"checked": False, "found": False, "error": "Missing RAPIDAPI_KEY"}

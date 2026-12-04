@@ -1,0 +1,156 @@
+"""Offline end-to-end pipeline tests and CLI exit-code contract."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import modules.enrich_social as enrich
+import run_pipeline as cli
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = "username,name,url_main,url_user,exists,http_status,response_time_s\n"
+
+
+class _FakeResponse:
+    status_code = 200
+
+    def json(self) -> dict[str, object]:
+        return {"email": "janedoe@example.com", "reputation": "none", "suspicious": False}
+
+
+def _patch_emailrep(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "modules.enumerate_identity.requests.get", lambda *args, **kwargs: _FakeResponse()
+    )
+
+
+def _patch_sherlock(monkeypatch) -> None:
+    monkeypatch.setattr(enrich.shutil, "which", lambda _: "/usr/bin/sherlock")
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        folder = Path(command[command.index("--folderoutput") + 1])
+        (folder / "janedoe.csv").write_text(
+            HEADER
+            + "janedoe,GitHub,https://www.github.com/,https://www.github.com/janedoe,Claimed,200,0.4\n",
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(enrich.subprocess, "run", run)
+
+
+def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+    )
+
+    assert exit_code == cli.EXIT_OK
+    for artifact in (
+        "enumeration_result.json",
+        "enriched_janedoe.json",
+        "analysis_result.json",
+        "report_janedoe.html",
+    ):
+        assert (tmp_path / artifact).exists(), artifact
+
+    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    assert analysis["assessment_complete"] is True
+    assert analysis["platforms_found"] == 1
+    assert analysis["sources"]["sherlock"]["status"] == "ok"
+    assert not list(tmp_path.glob("*.tmp"))
+    capsys.readouterr()
+
+
+def test_pipeline_fails_when_analysis_cannot_run(tmp_path: Path, monkeypatch, capsys) -> None:
+    _patch_emailrep(monkeypatch)
+    monkeypatch.setattr(cli, "enrich_social", lambda **kwargs: {"ok": False})
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "Risk analysis failed" in capsys.readouterr().err
+
+
+def test_missing_sherlock_is_reported_as_incomplete(tmp_path: Path, monkeypatch, capsys) -> None:
+    _patch_emailrep(monkeypatch)
+    monkeypatch.setattr(enrich.shutil, "which", lambda _: None)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+    )
+
+    assert exit_code == cli.EXIT_OK
+    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    assert analysis["assessment_complete"] is False
+    assert analysis["risk_score"] is None
+    capsys.readouterr()
+
+
+def test_main_loads_dotenv_before_anything_else(monkeypatch, capsys) -> None:
+    called: list[bool] = []
+    monkeypatch.setattr(cli, "load_dotenv", lambda: called.append(True))
+
+    exit_code = cli.main(["--name", "N", "--username", "u", "--email", "not-an-email"])
+
+    assert exit_code == cli.EXIT_USAGE
+    assert called == [True]
+    capsys.readouterr()
+
+
+def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(ROOT / "run_pipeline.py"), *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def test_cli_rejects_invalid_username(tmp_path: Path) -> None:
+    proc = _run_cli(
+        "--name", "N", "--username", "bad name", "--email", "e@example.com",
+        "--output-dir", str(tmp_path),
+    )
+
+    assert proc.returncode == 2
+    assert "--username" in proc.stderr
+
+
+def test_cli_rejects_invalid_email(tmp_path: Path) -> None:
+    proc = _run_cli(
+        "--name", "N", "--username", "janedoe", "--email", "nope",
+        "--output-dir", str(tmp_path),
+    )
+
+    assert proc.returncode == 2
+    assert "--email" in proc.stderr
+
+
+def test_cli_reports_unusable_output_directory(tmp_path: Path) -> None:
+    marker = tmp_path / "not-a-directory"
+    marker.write_text("x", encoding="utf-8")
+
+    proc = _run_cli(
+        "--name", "N", "--username", "janedoe", "--email", "e@example.com",
+        "--output-dir", str(marker),
+    )
+
+    assert proc.returncode == 1
+    assert "Cannot use output directory" in proc.stderr
