@@ -95,6 +95,22 @@ def test_blocked_response_is_reported_and_not_counted(tmp_path: Path, monkeypatc
     assert result["verification"]["confirmed"] == 0
 
 
+def test_404_is_reported_as_not_found_not_blocked(tmp_path: Path, monkeypatch) -> None:
+    _seed_enriched(tmp_path, [_platform("Houzz", "https://houzz.example/janedoe")])
+    _patch(
+        monkeypatch,
+        {"https://houzz.example/janedoe": _Response(404, b"gone")},
+    )
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    entry = result["platforms"][0]
+    assert entry["verification"]["result"] == verify.NOT_FOUND
+    assert entry["verification"]["detail"] == "not found at HTTP 404"
+    assert entry["confidence"] == "unconfirmed"
+    assert result["verification"]["results"] == {verify.NOT_FOUND: 1}
+
+
 def test_request_failure_is_unconfirmed_not_fatal(tmp_path: Path, monkeypatch) -> None:
     _seed_enriched(tmp_path, [_platform("Site", "https://down.example/janedoe")])
     _patch(

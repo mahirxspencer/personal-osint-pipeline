@@ -25,6 +25,7 @@ USER_AGENT = "personal-osint-pipeline/1.0 (authorized exposure assessment)"
 
 CONFIRMED = "confirmed"
 BLOCKED = "blocked"
+NOT_FOUND = "not_found"
 USERNAME_ABSENT = "username_absent"
 UNREACHABLE = "unreachable"
 
@@ -37,6 +38,8 @@ def _detail(result: str, status: int | None) -> str:
         return f"HTTP {status}, username in page"
     if result == BLOCKED:
         return f"blocked at HTTP {status}"
+    if result == NOT_FOUND:
+        return f"not found at HTTP {status}"
     if result == USERNAME_ABSENT:
         return f"HTTP {status}, username not in page"
     return "request failed"
@@ -71,7 +74,11 @@ def verify_one(platform: dict[str, Any], username: str, timeout: int) -> dict[st
         return entry
 
     status = int(response.status_code)
-    if not 200 <= status < 300:
+    # A 404 or 410 disproves the claim rather than blocking it, so it must not be
+    # reported as a block; the live run showed a 404 arriving as "blocked".
+    if status in {404, 410}:
+        result = NOT_FOUND
+    elif not 200 <= status < 300:
         result = BLOCKED
     elif _mentions_username(response.content, username):
         result = CONFIRMED
@@ -164,7 +171,7 @@ def verify_profiles(
     write_json_atomic(verified_path, result)
 
     print(f"[+] Confirmed {confirmed} of {len(checked)} claimed profile(s).")
-    for label in (BLOCKED, USERNAME_ABSENT, UNREACHABLE):
+    for label in (BLOCKED, NOT_FOUND, USERNAME_ABSENT, UNREACHABLE):
         count = details.get(label, 0)
         if count:
             print(f"[+]   {label}: {count}")
