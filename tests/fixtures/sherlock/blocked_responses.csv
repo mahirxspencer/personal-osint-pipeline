@@ -1,0 +1,6 @@
+username,name,url_main,url_user,exists,http_status,response_time_s
+janedoe,HackerNews,https://news.ycombinator.com/,https://news.ycombinator.com/user?id=janedoe,Claimed,419,0.31
+janedoe,CloudflareSite,https://cf.example/,https://cf.example/u/janedoe,Claimed,403,0.42
+janedoe,RateLimited,https://rl.example/,https://rl.example/janedoe,Claimed,429,0.05
+janedoe,GitHub,https://www.github.com/,https://www.github.com/janedoe,Claimed,200,0.37735
+janedoe,Missing,https://missing.example/,https://missing.example/janedoe,Available,404,0.2

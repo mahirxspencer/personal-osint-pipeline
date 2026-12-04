@@ -37,7 +37,9 @@ def _parse_sherlock_csv(csv_path: Path) -> list[dict[str, Any]]:
     """Return claimed platforms from a Sherlock CSV, de-duplicated and sorted."""
     platforms: list[dict[str, Any]] = []
     seen: set[str] = set()
-    with csv_path.open("r", encoding="utf-8", errors="ignore", newline="") as handle:
+    # utf-8-sig so a byte-order mark from a Windows editor cannot corrupt the
+    # first header name.
+    with csv_path.open("r", encoding="utf-8-sig", errors="ignore", newline="") as handle:
         for row in csv.DictReader(handle):
             url = (row.get("url_user") or "").strip()
             if not url.startswith(("http://", "https://")) or url in seen:

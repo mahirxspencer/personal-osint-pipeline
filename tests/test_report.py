@@ -135,6 +135,46 @@ def test_platform_table_shows_confidence(tmp_path: Path) -> None:
     assert "1 claimed profile(s) are unconfirmed" in html
 
 
+def test_baseline_comparison_is_rendered(tmp_path: Path) -> None:
+    _seed(tmp_path)
+    (tmp_path / "run_diff.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "baseline_risk_score": 1,
+                "current_risk_score": 0,
+                "score_delta": -1,
+                "baseline_flag": "Moderate Risk",
+                "current_flag": "Low Risk",
+                "platforms_found_delta": -1,
+                "added": [],
+                "removed": [],
+                "newly_blocked": [
+                    {
+                        "name": "HackerNews",
+                        "url": "https://news.ycombinator.com/user?id=u",
+                        "status": "unconfirmed",
+                        "previous_status": "verified",
+                        "http_status": 419,
+                    }
+                ],
+                "newly_verified": [],
+                "changed": [],
+                "unchanged": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "Changes Since Baseline" in html
+    assert "Blocked: HackerNews" in html
+    assert "&lt;" not in html.split("Changes Since Baseline")[1]
+
+
 def test_missing_analysis_returns_none(tmp_path: Path) -> None:
     assert generate_report(output_dir=tmp_path, templates_dir=TEMPLATES) is None
 

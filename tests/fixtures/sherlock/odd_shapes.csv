@@ -1,0 +1,7 @@
+username,name,url_main,url_user,exists,http_status,response_time_s
+janedoe,"Site, With Comma",https://comma.example/,https://comma.example/janedoe,Claimed,200,0.11
+janedoe,Ünïcode,https://unicode.example/,https://unicode.example/janedoe,Claimed,200,0.12
+janedoe,Duplicate,https://comma.example/,https://comma.example/janedoe,Claimed,200,0.13
+janedoe,NoStatus,https://nostatus.example/,https://nostatus.example/janedoe,Claimed,,0.14
+janedoe,Broken,https://broken.example/,not-a-url,Claimed,200,0.15
+janedoe,EmptyExists,https://empty.example/,https://empty.example/janedoe,,200,0.16

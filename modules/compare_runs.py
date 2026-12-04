@@ -1,0 +1,180 @@
+"""Compare two analysis runs for the same subject.
+
+Repeated scans are only useful if the second run can be read against the first,
+so this stage diffs two ``analysis_result.json`` files and reports what changed:
+profiles gained or lost, claims that stopped being confirmed, and any movement
+in the risk score.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from modules.util import read_json, write_json_atomic
+
+SCHEMA_VERSION = 1
+ANALYSIS_FILE = "analysis_result.json"
+DIFF_FILE = "run_diff.json"
+DEFAULT_STATUS = "verified"
+
+
+class BaselineError(RuntimeError):
+    """Raised when the baseline run cannot be read or used for comparison."""
+
+
+def _as_int(value: Any) -> int:
+    return value if isinstance(value, int) else 0
+
+
+def _index(analysis: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Index platforms by URL so two runs can be compared entry by entry."""
+    indexed: dict[str, dict[str, Any]] = {}
+    platforms = analysis.get("platforms")
+    if not isinstance(platforms, list):
+        return indexed
+    for entry in platforms:
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("url")
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            continue
+        indexed[url.strip().lower()] = {
+            "name": str(entry.get("name") or ""),
+            "url": url,
+            # Baselines written before claim verification carry no confidence,
+            # and they counted towards the score, so they read as verified.
+            "status": str(entry.get("confidence") or DEFAULT_STATUS),
+            "http_status": entry.get("http_status"),
+        }
+    return indexed
+
+
+def _score(analysis: dict[str, Any]) -> int | None:
+    value = analysis.get("risk_score")
+    return value if isinstance(value, int) else None
+
+
+def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    before = _index(baseline)
+    after = _index(current)
+
+    added: list[dict[str, Any]] = []
+    added_unconfirmed: list[dict[str, Any]] = []
+    for key in sorted(after):
+        if key in before:
+            continue
+        if after[key]["status"] == DEFAULT_STATUS:
+            added.append(after[key])
+        else:
+            added_unconfirmed.append(after[key])
+    removed = [before[key] for key in sorted(before) if key not in after]
+    newly_blocked: list[dict[str, Any]] = []
+    newly_verified: list[dict[str, Any]] = []
+    changed: list[dict[str, Any]] = []
+    unchanged = 0
+
+    for key in sorted(after):
+        if key not in before:
+            continue
+        old, new = before[key], after[key]
+        if old["status"] != new["status"]:
+            entry = {**new, "previous_status": old["status"]}
+            if new["status"] == "unconfirmed":
+                newly_blocked.append(entry)
+            else:
+                newly_verified.append(entry)
+        elif old["http_status"] != new["http_status"]:
+            changed.append({**new, "previous_http_status": old["http_status"]})
+        else:
+            unchanged += 1
+
+    baseline_score = _score(baseline)
+    current_score = _score(current)
+    score_delta = (
+        None
+        if baseline_score is None or current_score is None
+        else current_score - baseline_score
+    )
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "baseline_risk_score": baseline_score,
+        "current_risk_score": current_score,
+        "score_delta": score_delta,
+        "baseline_flag": baseline.get("flag"),
+        "current_flag": current.get("flag"),
+        "platforms_found_delta": _as_int(current.get("platforms_found"))
+        - _as_int(baseline.get("platforms_found")),
+        "added": added,
+        "added_unconfirmed": added_unconfirmed,
+        "removed": removed,
+        "newly_blocked": newly_blocked,
+        "newly_verified": newly_verified,
+        "changed": changed,
+        "unchanged": unchanged,
+    }
+
+
+def summarise(diff: dict[str, Any]) -> list[str]:
+    """Return printable lines describing a comparison."""
+    delta = diff.get("score_delta")
+    if delta is None:
+        lines = [
+            "Risk score: not comparable, one of the runs was incomplete "
+            f"({diff.get('baseline_flag')} -> {diff.get('current_flag')})"
+        ]
+    else:
+        lines = [
+            f"Risk score: {diff.get('baseline_risk_score')} -> "
+            f"{diff.get('current_risk_score')} ({delta:+d})"
+        ]
+
+    found_delta = _as_int(diff.get("platforms_found_delta"))
+    lines.append(
+        f"Confirmed profiles: {found_delta:+d} "
+        f"({_as_int(diff.get('unchanged'))} unchanged)"
+    )
+
+    sections = (
+        ("New profiles", "added"),
+        ("New but unconfirmed", "added_unconfirmed"),
+        ("No longer found", "removed"),
+        ("Newly blocked", "newly_blocked"),
+        ("Re-verified", "newly_verified"),
+        ("HTTP status changed", "changed"),
+    )
+    for label, key in sections:
+        entries = diff.get(key) or []
+        if not entries:
+            continue
+        lines.append(f"{label} ({len(entries)}):")
+        lines.extend(f"  {entry['name']} {entry['url']}" for entry in entries)
+
+    if not any(diff.get(key) for _, key in sections):
+        lines.append("No profile changes since the baseline.")
+    return lines
+
+
+def compare_runs(
+    baseline_dir: str | Path, output_dir: str | Path = "output"
+) -> dict[str, Any]:
+    """Compare this run against ``baseline_dir`` and write ``run_diff.json``."""
+    baseline_path = Path(baseline_dir) / ANALYSIS_FILE
+    current_path = Path(output_dir) / ANALYSIS_FILE
+    print(f"[+] Comparing this run against baseline: {baseline_path}")
+
+    try:
+        baseline = read_json(baseline_path)
+    except (OSError, ValueError) as exc:
+        raise BaselineError(f"could not read {baseline_path}: {exc}") from exc
+
+    diff = _compare(baseline, read_json(current_path))
+    write_json_atomic(Path(output_dir) / DIFF_FILE, diff)
+    for line in summarise(diff):
+        print(line if line.startswith("  ") else f"[+] {line}")
+    return diff
+
+
+if __name__ == "__main__":
+    compare_runs("output")

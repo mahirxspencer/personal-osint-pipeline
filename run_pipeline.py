@@ -13,6 +13,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from modules.analyze_risk import analyze
+from modules.compare_runs import BaselineError, compare_runs
 from modules.enrich_social import enrich_social
 from modules.enumerate_identity import enumerate_identity
 from modules.report import generate_report
@@ -47,6 +48,7 @@ def run_pipeline(
     email: str,
     output_dir: str = "output",
     use_breach_api: bool = False,
+    baseline_dir: str | None = None,
 ) -> int:
     """Run all four stages and return a process exit code."""
     output_path = Path(output_dir)
@@ -81,6 +83,14 @@ def run_pipeline(
         )
         return EXIT_FAILED
 
+    if baseline_dir:
+        print("\n[+] Comparing with baseline run")
+        try:
+            compare_runs(baseline_dir, output_path)
+        except (BaselineError, OSError, ValueError) as exc:
+            print(f"[!] Baseline comparison failed: {exc}", file=sys.stderr)
+            return EXIT_FAILED
+
     print("\n[4/4] Generating report")
     report = generate_report(output_dir=output_path)
     if report is None:
@@ -109,6 +119,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Enable optional BreachDirectory check. Requires RAPIDAPI_KEY in the environment.",
     )
 
+    parser.add_argument(
+        "--compare-baseline",
+        metavar="DIR",
+        default=None,
+        help=(
+            "Compare this run with an earlier output directory. Writes "
+            "run_diff.json and adds a comparison section to the report."
+        ),
+    )
+
     args = parser.parse_args(argv)
     errors = validate_inputs(args.name, args.username, args.email)
     if errors:
@@ -122,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         email=args.email,
         output_dir=args.output_dir,
         use_breach_api=args.use_breach_api,
+        baseline_dir=args.compare_baseline,
     )
 
 

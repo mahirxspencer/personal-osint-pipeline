@@ -103,6 +103,58 @@ def test_missing_sherlock_is_reported_as_incomplete(tmp_path: Path, monkeypatch,
     capsys.readouterr()
 
 
+def test_baseline_comparison_writes_diff_and_report_section(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+
+    assert (
+        cli.run_pipeline(
+            name="Jane Doe",
+            username="janedoe",
+            email="janedoe@example.com",
+            output_dir=str(baseline),
+        )
+        == cli.EXIT_OK
+    )
+    assert (
+        cli.run_pipeline(
+            name="Jane Doe",
+            username="janedoe",
+            email="janedoe@example.com",
+            output_dir=str(current),
+            baseline_dir=str(baseline),
+        )
+        == cli.EXIT_OK
+    )
+
+    diff = json.loads((current / "run_diff.json").read_text(encoding="utf-8"))
+    assert diff["unchanged"] == 1
+    assert diff["score_delta"] == 0
+    html = (current / "report_janedoe.html").read_text(encoding="utf-8")
+    assert "Changes Since Baseline" in html
+    capsys.readouterr()
+
+
+def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+        baseline_dir=str(tmp_path / "absent"),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "Baseline comparison failed" in capsys.readouterr().err
+
+
 def test_main_loads_dotenv_before_anything_else(monkeypatch, capsys) -> None:
     called: list[bool] = []
     monkeypatch.setattr(cli, "load_dotenv", lambda: called.append(True))

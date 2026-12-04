@@ -1,0 +1,156 @@
+"""Run-to-run comparison between two analysis artifacts."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from modules.compare_runs import BaselineError, compare_runs, summarise
+
+
+def _platform(
+    name: str, url: str, http_status: int | None = 200, confidence: str | None = None
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {"name": name, "url": url, "http_status": http_status}
+    if confidence is not None:
+        entry["confidence"] = confidence
+    return entry
+
+
+def _seed(
+    directory: Path,
+    platforms: list[dict[str, Any]],
+    *,
+    score: int | None = 1,
+    flag: str = "Moderate Risk",
+    found: int | None = None,
+) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    data = {
+        "schema_version": 1,
+        "username": "janedoe",
+        "risk_score": score,
+        "flag": flag,
+        "platforms_found": len(platforms) if found is None else found,
+        "platforms": platforms,
+    }
+    (directory / "analysis_result.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_new_and_removed_profiles_are_reported(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [_platform("GitHub", "https://github.com/u")])
+    _seed(current, [_platform("Reddit", "https://reddit.com/u")])
+
+    diff = compare_runs(baseline, current)
+
+    assert [item["name"] for item in diff["added"]] == ["Reddit"]
+    assert [item["name"] for item in diff["removed"]] == ["GitHub"]
+    assert diff["unchanged"] == 0
+    assert diff["platforms_found_delta"] == 0
+    saved = json.loads((current / "run_diff.json").read_text(encoding="utf-8"))
+    assert saved["schema_version"] == 1
+    assert not list(current.glob("*.tmp"))
+
+
+def test_newly_blocked_claim_is_not_reported_as_removal(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    url = "https://news.ycombinator.com/user?id=u"
+    _seed(baseline, [_platform("HackerNews", url, 200, "verified")], score=1)
+    _seed(current, [_platform("HackerNews", url, 419, "unconfirmed")], score=0, found=0)
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["added"] == []
+    assert diff["removed"] == []
+    assert [item["name"] for item in diff["newly_blocked"]] == ["HackerNews"]
+    assert diff["newly_blocked"][0]["previous_status"] == "verified"
+    assert diff["score_delta"] == -1
+    assert diff["platforms_found_delta"] == -1
+
+
+def test_new_unconfirmed_claim_is_not_listed_as_a_new_profile(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [])
+    _seed(
+        current,
+        [_platform("HackerNews", "https://news.ycombinator.com/user?id=u", 419, "unconfirmed")],
+        found=0,
+    )
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["added"] == []
+    assert [item["name"] for item in diff["added_unconfirmed"]] == ["HackerNews"]
+    assert any("New but unconfirmed" in line for line in summarise(diff))
+
+
+def test_baseline_without_confidence_counts_as_verified(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    url = "https://cf.example/u/janedoe"
+    _seed(baseline, [_platform("CloudflareSite", url, 200)])
+    _seed(current, [_platform("CloudflareSite", url, 403, "unconfirmed")])
+
+    diff = compare_runs(baseline, current)
+
+    assert [item["name"] for item in diff["newly_blocked"]] == ["CloudflareSite"]
+    assert diff["newly_blocked"][0]["previous_status"] == "verified"
+
+
+def test_http_status_change_is_reported(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    url = "https://example.example/u"
+    _seed(baseline, [_platform("Site", url, 200, "verified")])
+    _seed(current, [_platform("Site", url, 204, "verified")])
+
+    diff = compare_runs(baseline, current)
+
+    assert [item["name"] for item in diff["changed"]] == ["Site"]
+    assert diff["changed"][0]["previous_http_status"] == 200
+    assert diff["unchanged"] == 0
+
+
+def test_incomplete_run_makes_the_score_incomparable(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [_platform("GitHub", "https://github.com/u")], score=1)
+    _seed(
+        current,
+        [],
+        score=None,
+        flag="Incomplete - not assessed",
+    )
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["score_delta"] is None
+    assert any("not comparable" in line for line in summarise(diff))
+
+
+def test_identical_runs_report_no_changes(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    platforms = [_platform("GitHub", "https://github.com/u", 200, "verified")]
+    _seed(baseline, platforms)
+    _seed(current, platforms)
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["unchanged"] == 1
+    assert diff["score_delta"] == 0
+    assert "No profile changes since the baseline." in summarise(diff)
+
+
+def test_missing_baseline_raises_a_named_error(tmp_path: Path) -> None:
+    _seed(tmp_path / "current", [_platform("GitHub", "https://github.com/u")])
+
+    with pytest.raises(BaselineError, match="could not read"):
+        compare_runs(tmp_path / "absent", tmp_path / "current")

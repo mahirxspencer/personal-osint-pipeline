@@ -160,6 +160,19 @@ def test_non_http_profiles_are_dropped(tmp_path: Path) -> None:
     assert result["profile_urls"] == ["https://ok.example/u"]
 
 
+def test_blocked_fixture_only_classifies_the_success_row_as_verified() -> None:
+    from modules.enrich_social import _parse_sherlock_csv
+
+    fixtures = Path(__file__).resolve().parent / "fixtures" / "sherlock"
+    platforms = _parse_sherlock_csv(fixtures / "blocked_responses.csv")
+
+    statuses = {platform["name"]: risk._confidence(platform) for platform in platforms}
+    assert statuses["GitHub"] == "verified"
+    assert statuses["HackerNews"] == "unconfirmed"
+    assert statuses["CloudflareSite"] == "unconfirmed"
+    assert statuses["RateLimited"] == "unconfirmed"
+
+
 def test_blocked_claim_is_unconfirmed_and_not_counted(tmp_path: Path) -> None:
     url = "https://news.ycombinator.com/user?id=u"
     _seed(

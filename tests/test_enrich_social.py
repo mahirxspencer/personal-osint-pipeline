@@ -10,6 +10,7 @@ import modules.enrich_social as enrich
 from modules.enrich_social import _parse_sherlock_csv, enrich_social
 
 HEADER = "username,name,url_main,url_user,exists,http_status,response_time_s\n"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "sherlock"
 
 
 def _write_csv(path: Path, rows: list[str]) -> None:
@@ -56,6 +57,42 @@ def test_parse_csv_tolerates_bad_numbers(tmp_path) -> None:
 
     assert platforms[0]["http_status"] is None
     assert platforms[0]["response_time_s"] is None
+
+
+def test_blocked_responses_fixture_keeps_claims_with_their_status() -> None:
+    platforms = _parse_sherlock_csv(FIXTURES / "blocked_responses.csv")
+
+    by_name = {platform["name"]: platform for platform in platforms}
+    assert "Missing" not in by_name
+    assert by_name["HackerNews"]["http_status"] == 419
+    assert by_name["CloudflareSite"]["http_status"] == 403
+    assert by_name["RateLimited"]["http_status"] == 429
+    assert by_name["GitHub"]["http_status"] == 200
+
+
+def test_odd_shapes_fixture_parses_without_dropping_real_rows() -> None:
+    platforms = _parse_sherlock_csv(FIXTURES / "odd_shapes.csv")
+
+    names = [platform["name"] for platform in platforms]
+    assert "Site, With Comma" in names
+    assert "Ünïcode" in names
+    assert names.count("Site, With Comma") == 1
+    assert "Broken" not in names
+    by_name = {platform["name"]: platform for platform in platforms}
+    assert by_name["NoStatus"]["http_status"] is None
+
+
+def test_bom_and_crlf_csv_are_accepted(tmp_path) -> None:
+    path = tmp_path / "janedoe.csv"
+    path.write_text(
+        HEADER.replace("\n", "\r\n")
+        + "janedoe,CRLF,https://crlf.example/,https://crlf.example/janedoe,Claimed,200,0.1\r\n",
+        encoding="utf-8-sig",
+    )
+
+    platforms = _parse_sherlock_csv(path)
+
+    assert [platform["name"] for platform in platforms] == ["CRLF"]
 
 
 def test_missing_sherlock_writes_structured_failure(tmp_path, monkeypatch) -> None:

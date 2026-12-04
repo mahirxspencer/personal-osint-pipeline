@@ -180,6 +180,60 @@
         </ul>
     </div>
     {% endif %}
+    {% if run_diff %}
+    <div class="section box">
+        <h2>Changes Since Baseline</h2>
+        {% set unconfirmed_new = run_diff.added_unconfirmed|default([], true) %}
+        <p><strong>Risk score:</strong>
+            {{ run_diff.baseline_risk_score if run_diff.baseline_risk_score is not none else "n/a" }}
+            &rarr;
+            {{ run_diff.current_risk_score if run_diff.current_risk_score is not none else "n/a" }}
+            {% if run_diff.score_delta is not none %}({{ "+%d" % run_diff.score_delta if run_diff.score_delta > 0 else run_diff.score_delta }}){% endif %}
+        </p>
+        <p><strong>Confirmed profiles:</strong>
+            {{ "+%d" % run_diff.platforms_found_delta if run_diff.platforms_found_delta > 0 else run_diff.platforms_found_delta }}
+            ({{ run_diff.unchanged }} unchanged)</p>
+        <p><strong>New:</strong> {{ run_diff.added|length }},
+            <strong>New unconfirmed:</strong> {{ unconfirmed_new|length }},
+            <strong>Gone:</strong> {{ run_diff.removed|length }},
+            <strong>Newly blocked:</strong> {{ run_diff.newly_blocked|length }},
+            <strong>Re-verified:</strong> {{ run_diff.newly_verified|length }}</p>
+        {% if run_diff.added %}
+        <ul>
+            {% for item in run_diff.added %}
+            <li>New: {{ item.name }} — {{ item.url }} ({{ item.status }})</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if unconfirmed_new %}
+        <ul>
+            {% for item in unconfirmed_new %}
+            <li>New but unconfirmed: {{ item.name }} &mdash; {{ item.url }} (HTTP
+                {{ item.http_status if item.http_status is not none else "n/a" }})</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if run_diff.removed %}
+        <ul>
+            {% for item in run_diff.removed %}
+            <li>Gone: {{ item.name }} — {{ item.url }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if run_diff.newly_blocked %}
+        <ul>
+            {% for item in run_diff.newly_blocked %}
+            <li>Blocked: {{ item.name }} — {{ item.url }}
+                (was {{ item.previous_status }}, now {{ item.status }} at HTTP
+                {{ item.http_status if item.http_status is not none else "n/a" }})</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if not run_diff.added and not unconfirmed_new and not run_diff.removed and not run_diff.newly_blocked and not run_diff.newly_verified and not run_diff.changed %}
+        <p>No profile changes since the baseline run.</p>
+        {% endif %}
+    </div>
+    {% endif %}
 </body>
 
 </html>

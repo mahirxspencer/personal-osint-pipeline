@@ -90,6 +90,17 @@ Custom output directory:
 python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@example.com --output-dir reports/janedoe
 ```
 
+Compare this run with an earlier run of the same subject:
+
+```bash
+python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@example.com --compare-baseline reports/janedoe
+```
+
+The comparison writes `run_diff.json` and adds a "Changes Since Baseline" section
+to the report: profiles gained or lost, claims that stopped being confirmed, and
+the movement in the risk score. A baseline that cannot be read fails the run with
+exit code `1`.
+
 ## Exit codes
 
 | Code | Meaning |

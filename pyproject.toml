@@ -20,6 +20,7 @@ files = [
     "modules/enrich_social.py",
     "modules/analyze_risk.py",
     "modules/report.py",
+    "modules/compare_runs.py",
     "modules/check_breaches.py",
 ]
 strict = true

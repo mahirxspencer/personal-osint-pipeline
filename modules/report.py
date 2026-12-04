@@ -66,6 +66,13 @@ def generate_report(
     env.filters["safe_url"] = _safe_url
     template = env.get_template("report_template.html")
 
+    diff_path = output_path / "run_diff.json"
+    if diff_path.exists():
+        try:
+            data["run_diff"] = read_json(diff_path)
+        except (OSError, ValueError) as exc:
+            print(f"[!] Ignoring unreadable run comparison: {exc}")
+
     complete = data.get("assessment_complete", True) is not False
     score = _coerce_score(data.get("risk_score"))
     if not complete or score is None:
