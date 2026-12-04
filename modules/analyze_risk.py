@@ -64,6 +64,9 @@ def _confidence(platform: dict[str, Any]) -> str:
     profile page; the audit recorded a HackerNews hit with status 419. Only a
     2xx response counts as a confirmed profile.
     """
+    recorded = platform.get("confidence")
+    if recorded in {"verified", "unconfirmed"}:
+        return str(recorded)
     status = platform.get("http_status")
     if isinstance(status, int) and 200 <= status < 300:
         return "verified"
@@ -110,9 +113,13 @@ def analyze(
     username = str(subject_input.get("username") or "")
     email = str(subject_input.get("email") or "")
 
-    enriched_path = output_path / f"enriched_{safe_slug(username)}.json"
+    slug = safe_slug(username)
+    social_path = output_path / f"verified_{slug}.json"
+    used_verification = social_path.exists()
+    if not used_verification:
+        social_path = output_path / f"enriched_{slug}.json"
     try:
-        enriched = read_json(enriched_path)
+        enriched = read_json(social_path)
     except (OSError, ValueError) as exc:
         print(f"[!] Failed to load enriched social data: {exc}")
         return None
@@ -125,6 +132,20 @@ def analyze(
         email_entry = {}
     sources["emailrep"] = _source_status(email_entry)
     sources["sherlock"] = _source_status(enriched)
+    verification = enriched.get("verification")
+    if used_verification and isinstance(verification, dict):
+        sources["verification"] = {
+            "status": "ok",
+            "detail": (
+                f"{_as_int(verification.get('confirmed'))} confirmed, "
+                f"{_as_int(verification.get('unconfirmed'))} unconfirmed"
+            ),
+        }
+    else:
+        sources["verification"] = {
+            "status": "skipped",
+            "detail": "--verify not set",
+        }
     sherlock_ok = enriched.get("ok") is not False
 
     profiles = _profile_urls(enriched, warnings)

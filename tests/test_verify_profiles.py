@@ -1,0 +1,186 @@
+"""Live-page verification: confirmations, soft 404s and blocked responses."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import modules.verify_profiles as verify
+from modules.analyze_risk import analyze
+from modules.util import safe_slug
+from modules.verify_profiles import verify_profiles
+
+
+class _Response:
+    def __init__(self, status_code: int, body: bytes = b"") -> None:
+        self.status_code = status_code
+        self.content = body
+
+
+def _seed_enriched(output_dir: Path, platforms: list[dict[str, Any]]) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "source": "sherlock",
+        "ok": True,
+        "username": "janedoe",
+        "profiles": [str(entry["url"]) for entry in platforms],
+        "platforms": platforms,
+    }
+    (output_dir / "enriched_janedoe.json").write_text(
+        json.dumps(payload), encoding="utf-8"
+    )
+
+
+def _patch(monkeypatch, mapping: dict[str, Any]) -> None:
+    def get(url: str, **kwargs: object) -> _Response:
+        outcome = mapping[url]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(verify.requests, "get", get)
+
+
+def _platform(name: str, url: str, status: int = 200) -> dict[str, Any]:
+    return {"name": name, "url": url, "http_status": status, "response_time_s": 0.1}
+
+
+def test_username_in_page_confirms_the_claim(tmp_path: Path, monkeypatch) -> None:
+    _seed_enriched(tmp_path, [_platform("GitHub", "https://github.com/janedoe")])
+    _patch(
+        monkeypatch,
+        {"https://github.com/janedoe": _Response(200, b"<h1>janedoe</h1>")},
+    )
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    assert result["ok"] is True
+    assert result["verification"]["confirmed"] == 1
+    assert result["platforms"][0]["confidence"] == "verified"
+    assert result["platforms"][0]["verification"]["result"] == verify.CONFIRMED
+    saved = json.loads((tmp_path / "verified_janedoe.json").read_text(encoding="utf-8"))
+    assert saved["verification"]["confirmed"] == 1
+
+
+def test_200_without_the_username_is_a_soft_404(tmp_path: Path, monkeypatch) -> None:
+    _seed_enriched(tmp_path, [_platform("Forum", "https://forum.example/janedoe")])
+    _patch(
+        monkeypatch,
+        {"https://forum.example/janedoe": _Response(200, b"<h1>Welcome, guest</h1>")},
+    )
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    entry = result["platforms"][0]
+    assert entry["confidence"] == "unconfirmed"
+    assert entry["verification"]["result"] == verify.USERNAME_ABSENT
+    assert entry["verification"]["detail"] == "HTTP 200, username not in page"
+
+
+def test_blocked_response_is_reported_and_not_counted(tmp_path: Path, monkeypatch) -> None:
+    _seed_enriched(
+        tmp_path, [_platform("HackerNews", "https://news.ycombinator.com/user?id=u")]
+    )
+    _patch(
+        monkeypatch,
+        {"https://news.ycombinator.com/user?id=u": _Response(419, b"blocked")},
+    )
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    entry = result["platforms"][0]
+    assert entry["confidence"] == "unconfirmed"
+    assert entry["verification"]["result"] == verify.BLOCKED
+    assert result["verification"]["confirmed"] == 0
+
+
+def test_request_failure_is_unconfirmed_not_fatal(tmp_path: Path, monkeypatch) -> None:
+    _seed_enriched(tmp_path, [_platform("Site", "https://down.example/janedoe")])
+    _patch(
+        monkeypatch,
+        {"https://down.example/janedoe": verify.requests.ConnectionError("boom")},
+    )
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    assert result["ok"] is True
+    entry = result["platforms"][0]
+    assert entry["verification"]["result"] == verify.UNREACHABLE
+    assert entry["confidence"] == "unconfirmed"
+
+
+def test_missing_enrichment_does_not_write_a_verification_file(
+    tmp_path: Path,
+) -> None:
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    assert result["ok"] is False
+    assert not (tmp_path / "verified_janedoe.json").exists()
+
+
+def test_analysis_prefers_verified_results_over_enrichment(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _seed_enriched(
+        tmp_path,
+        [
+            _platform("GitHub", "https://github.com/janedoe"),
+            _platform("Forum", "https://forum.example/janedoe"),
+        ],
+    )
+    _patch(
+        monkeypatch,
+        {
+            "https://github.com/janedoe": _Response(200, b"janedoe"),
+            "https://forum.example/janedoe": _Response(200, b"guest"),
+        },
+    )
+    verify_profiles("janedoe", output_dir=tmp_path)
+
+    (tmp_path / "enumeration_result.json").write_text(
+        json.dumps(
+            {
+                "input": {"username": "janedoe", "email": "e@x.com"},
+                "email_analysis": {
+                    "source": "emailrep",
+                    "ok": True,
+                    "suspicious": False,
+                    "reputation": "none",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["platforms_found"] == 1
+    assert result["platforms_unconfirmed"] == 1
+    assert result["sources"]["verification"]["status"] == "ok"
+    assert "1 confirmed" in result["sources"]["verification"]["detail"]
+
+
+def test_analysis_falls_back_to_enrichment_without_verification(tmp_path: Path) -> None:
+    _seed_enriched(tmp_path, [_platform("GitHub", "https://github.com/janedoe")])
+    (tmp_path / "enumeration_result.json").write_text(
+        json.dumps(
+            {
+                "input": {"username": "janedoe", "email": "e@x.com"},
+                "email_analysis": {
+                    "source": "emailrep",
+                    "ok": True,
+                    "suspicious": False,
+                    "reputation": "none",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["sources"]["verification"]["status"] == "skipped"
+    assert (tmp_path / f"enriched_{safe_slug('janedoe')}.json").exists()

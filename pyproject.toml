@@ -21,6 +21,7 @@ files = [
     "modules/analyze_risk.py",
     "modules/report.py",
     "modules/compare_runs.py",
+    "modules/verify_profiles.py",
     "modules/check_breaches.py",
 ]
 strict = true

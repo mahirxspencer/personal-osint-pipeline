@@ -101,6 +101,21 @@ to the report: profiles gained or lost, claims that stopped being confirmed, and
 the movement in the risk score. A baseline that cannot be read fails the run with
 exit code `1`.
 
+Re-check every claimed profile against the live page:
+
+```bash
+python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@example.com --verify
+```
+
+Sherlock only proves its own check passed, which still accepts soft 404s. With
+`--verify` each claimed URL is fetched again and only counts when the response is
+2xx **and** the page mentions the username. Everything else is reported as
+unconfirmed with a reason (`blocked at HTTP 403`, `username not in page`,
+`request failed`), so a page that never names the subject cannot raise the score.
+JavaScript-rendered profiles can be reported as unconfirmed by this check, so
+review those by hand. Verification is opt-in because it makes one extra request
+per claimed profile.
+
 ## Exit codes
 
 | Code | Meaning |

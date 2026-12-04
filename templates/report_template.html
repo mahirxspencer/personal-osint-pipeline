@@ -119,7 +119,7 @@
                 <td>{% set href = platform.url|safe_url %}{% if href %}<a href="{{ href }}" target="_blank"
                         rel="noopener noreferrer">{{ platform.url }}</a>{% else %}{{ platform.url }}{% endif %}</td>
                 <td>{{ platform.http_status if platform.http_status is not none else "n/a" }}</td>
-                <td>{{ platform.confidence or "n/a" }}</td>
+                <td>{{ platform.confidence or "n/a" }}{% if platform.verification and platform.verification.detail %} — {{ platform.verification.detail }}{% endif %}</td>
             </tr>
             {% endfor %}
         </table>

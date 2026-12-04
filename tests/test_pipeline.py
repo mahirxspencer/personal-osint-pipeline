@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import modules.enrich_social as enrich
@@ -136,6 +137,43 @@ def test_baseline_comparison_writes_diff_and_report_section(
     assert diff["score_delta"] == 0
     html = (current / "report_janedoe.html").read_text(encoding="utf-8")
     assert "Changes Since Baseline" in html
+    capsys.readouterr()
+
+
+def test_verify_flag_records_confirmation_in_the_analysis(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+
+    class _Page:
+        status_code = 200
+        content = b"<h1>janedoe</h1>"
+
+    # Replace the module's own requests binding: patching requests.get would
+    # also replace the EmailRep stub, since both modules share the global module.
+    import modules.verify_profiles as verify_module
+
+    stub = types.SimpleNamespace(
+        get=lambda *args, **kwargs: _Page(),
+        RequestException=verify_module.requests.RequestException,
+        ConnectionError=verify_module.requests.ConnectionError,
+    )
+    monkeypatch.setattr(verify_module, "requests", stub)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+        verify=True,
+    )
+
+    assert exit_code == cli.EXIT_OK
+    assert (tmp_path / "verified_janedoe.json").exists()
+    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    assert analysis["platforms_found"] == 1
+    assert analysis["sources"]["verification"]["status"] == "ok"
     capsys.readouterr()
 
 

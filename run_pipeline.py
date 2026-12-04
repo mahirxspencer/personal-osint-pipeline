@@ -17,6 +17,7 @@ from modules.compare_runs import BaselineError, compare_runs
 from modules.enrich_social import enrich_social
 from modules.enumerate_identity import enumerate_identity
 from modules.report import generate_report
+from modules.verify_profiles import verify_profiles
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+@-]{0,63}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
@@ -49,6 +50,7 @@ def run_pipeline(
     output_dir: str = "output",
     use_breach_api: bool = False,
     baseline_dir: str | None = None,
+    verify: bool = False,
 ) -> int:
     """Run all four stages and return a process exit code."""
     output_path = Path(output_dir)
@@ -73,6 +75,16 @@ def run_pipeline(
     except OSError as exc:
         print(f"[!] Social enrichment failed: {exc}", file=sys.stderr)
         return EXIT_FAILED
+
+    if verify:
+        print("\n[+] Verifying claimed profiles")
+        verification = verify_profiles(username=username, output_dir=output_path)
+        if not verification.get("ok"):
+            print(
+                "[!] Continuing without verification; claims keep their "
+                "Sherlock status.",
+                file=sys.stderr,
+            )
 
     print("\n[3/4] Analyzing risk")
     analysis = analyze(output_dir=output_path, use_breach_api=use_breach_api)
@@ -129,6 +141,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
 
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help=(
+            "Re-fetch each claimed profile and require the username in the page "
+            "before it counts towards the score."
+        ),
+    )
+
     args = parser.parse_args(argv)
     errors = validate_inputs(args.name, args.username, args.email)
     if errors:
@@ -143,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         output_dir=args.output_dir,
         use_breach_api=args.use_breach_api,
         baseline_dir=args.compare_baseline,
+        verify=args.verify,
     )
 
 
