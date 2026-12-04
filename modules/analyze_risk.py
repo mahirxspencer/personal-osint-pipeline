@@ -42,6 +42,51 @@ def _profile_urls(enriched: dict[str, Any], warnings: list[str]) -> list[str]:
     return urls
 
 
+def _platform_entries(
+    enriched: dict[str, Any], warnings: list[str]
+) -> list[dict[str, Any]]:
+    raw = enriched.get("platforms")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        warnings.append(
+            "The enriched platform list was not a list; per-platform detail was ignored."
+        )
+        return []
+    return [entry for entry in raw if isinstance(entry, dict)]
+
+
+def _confidence(platform: dict[str, Any]) -> str:
+    """Classify a claimed profile by what the server actually returned.
+
+    Sherlock reports ``exists=Claimed`` whenever its own check passes, but bot
+    protection and rate limiting answer with a 4xx status while serving no
+    profile page; the audit recorded a HackerNews hit with status 419. Only a
+    2xx response counts as a confirmed profile.
+    """
+    status = platform.get("http_status")
+    if isinstance(status, int) and 200 <= status < 300:
+        return "verified"
+    return "unconfirmed"
+
+
+def _count_profiles(
+    platforms: list[dict[str, Any]], profiles: list[str], warnings: list[str]
+) -> tuple[int, int]:
+    """Return (verified, unconfirmed) profile counts."""
+    if not platforms:
+        return len(profiles), 0
+    verified = sum(1 for platform in platforms if platform.get("confidence") == "verified")
+    unconfirmed = len(platforms) - verified
+    if unconfirmed:
+        warnings.append(
+            f"{unconfirmed} claimed profile(s) could not be confirmed: the site "
+            "answered with a blocked or error status, so no profile page was seen. "
+            "They are listed as leads but excluded from the reuse count."
+        )
+    return verified, unconfirmed
+
+
 def _source_status(entry: dict[str, Any]) -> dict[str, str]:
     if entry.get("ok") is False:
         detail = str(entry.get("error") or "no detail")
@@ -83,7 +128,10 @@ def analyze(
     sherlock_ok = enriched.get("ok") is not False
 
     profiles = _profile_urls(enriched, warnings)
-    platform_count = len(profiles)
+    platforms = _platform_entries(enriched, warnings)
+    for platform in platforms:
+        platform["confidence"] = _confidence(platform)
+    platform_count, unconfirmed_count = _count_profiles(platforms, profiles, warnings)
     reused = platform_count >= REUSE_THRESHOLD
 
     breach_found = False
@@ -139,14 +187,12 @@ def analyze(
         risk_score = None
         flag = INCOMPLETE_FLAG
 
-    raw_platforms = enriched.get("platforms")
-    platforms = raw_platforms if isinstance(raw_platforms, list) else []
-
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "username": username,
         "email": email,
         "platforms_found": platform_count,
+        "platforms_unconfirmed": unconfirmed_count,
         "reused_across_platforms": reused,
         "email_reputation": email_entry.get("reputation", "unknown"),
         "email_suspicious": bool(email_entry.get("suspicious")),
@@ -168,6 +214,8 @@ def analyze(
 
     analysis_path = write_json_atomic(output_path / "analysis_result.json", result)
 
+    if unconfirmed_count:
+        print(f"[!] {unconfirmed_count} claimed profile(s) could not be confirmed.")
     print(f"[+] Risk analysis complete. Score: {risk_score} -> {flag}")
     print(f"[+] Saved to {analysis_path}")
     return result

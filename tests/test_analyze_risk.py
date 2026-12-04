@@ -160,6 +160,69 @@ def test_non_http_profiles_are_dropped(tmp_path: Path) -> None:
     assert result["profile_urls"] == ["https://ok.example/u"]
 
 
+def test_blocked_claim_is_unconfirmed_and_not_counted(tmp_path: Path) -> None:
+    url = "https://news.ycombinator.com/user?id=u"
+    _seed(
+        tmp_path,
+        profiles=[url],
+        platforms=[
+            {"name": "HackerNews", "url": url, "http_status": 419, "response_time_s": 0.2}
+        ],
+    )
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["platforms_found"] == 0
+    assert result["platforms_unconfirmed"] == 1
+    assert result["platforms"][0]["confidence"] == "unconfirmed"
+    assert any("could not be confirmed" in warning for warning in result["warnings"])
+
+
+def test_unconfirmed_profiles_do_not_reach_the_reuse_threshold(tmp_path: Path) -> None:
+    confirmed = [
+        {"name": f"P{i}", "url": f"https://p{i}.example/u", "http_status": 200}
+        for i in range(4)
+    ]
+    blocked = [
+        {"name": f"B{i}", "url": f"https://b{i}.example/u", "http_status": 429}
+        for i in range(3)
+    ]
+    _seed(
+        tmp_path,
+        profiles=[platform["url"] for platform in confirmed + blocked],
+        platforms=confirmed + blocked,
+    )
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["platforms_found"] == 4
+    assert result["platforms_unconfirmed"] == 3
+    assert result["reused_across_platforms"] is False
+    assert result["risk_score"] == 0
+
+
+def test_confirmed_profiles_still_score(tmp_path: Path) -> None:
+    confirmed = [
+        {"name": f"P{i}", "url": f"https://p{i}.example/u", "http_status": 200}
+        for i in range(5)
+    ]
+    blocked = [{"name": "B", "url": "https://b.example/u", "http_status": 403}]
+    _seed(
+        tmp_path,
+        profiles=[platform["url"] for platform in confirmed + blocked],
+        platforms=confirmed + blocked,
+    )
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["platforms_found"] == 5
+    assert result["reused_across_platforms"] is True
+    assert result["risk_score"] == 1
+
+
 def test_missing_inputs_return_none(tmp_path: Path) -> None:
     assert analyze(output_dir=tmp_path) is None
 

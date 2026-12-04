@@ -101,6 +101,15 @@ python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@e
 An incomplete assessment (for example Sherlock is not installed) exits `0` but
 reports `Incomplete - not assessed` instead of a risk verdict.
 
+## Profile verification
+
+Sherlock marks a platform `Claimed` when its own check passes, but bot protection
+and rate limiting often answer with a blocked status (the audit recorded a 419)
+while serving no profile page. A match only counts as `verified` when the response
+was a 2xx. Anything else stays in the report as an unconfirmed lead, with its HTTP
+status and a `Status` column, but it is excluded from the platform count and the
+reuse threshold, so a blocked site can no longer inflate the score.
+
 ## Development
 
 ```bash

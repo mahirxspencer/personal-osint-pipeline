@@ -111,6 +111,7 @@
                 <th>Platform</th>
                 <th>Profile URL</th>
                 <th>HTTP</th>
+                <th>Status</th>
             </tr>
             {% for platform in platforms %}
             <tr>
@@ -118,6 +119,7 @@
                 <td>{% set href = platform.url|safe_url %}{% if href %}<a href="{{ href }}" target="_blank"
                         rel="noopener noreferrer">{{ platform.url }}</a>{% else %}{{ platform.url }}{% endif %}</td>
                 <td>{{ platform.http_status if platform.http_status is not none else "n/a" }}</td>
+                <td>{{ platform.confidence or "n/a" }}</td>
             </tr>
             {% endfor %}
         </table>
@@ -129,6 +131,11 @@
         </ul>
         {% else %}
         <p>No profiles found, or discovery did not run.</p>
+        {% endif %}
+        {% if platforms_unconfirmed %}
+        <p class="small">{{ platforms_unconfirmed }} claimed profile(s) are unconfirmed: the site
+            returned a blocked or error status instead of a profile page, so they do not count
+            towards the reuse score.</p>
         {% endif %}
         <p class="small">Profile matches are leads and should be manually verified.</p>
     </div>

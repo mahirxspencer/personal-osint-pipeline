@@ -111,6 +111,30 @@ def test_platform_table_renders_http_status(tmp_path: Path) -> None:
     assert ">200<" in html
 
 
+def test_platform_table_shows_confidence(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        platforms_found=1,
+        platforms_unconfirmed=1,
+        platforms=[
+            {
+                "name": "HackerNews",
+                "url": "https://news.ycombinator.com/user?id=u",
+                "http_status": 419,
+                "confidence": "unconfirmed",
+            }
+        ],
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "<th>Status</th>" in html
+    assert "<td>unconfirmed</td>" in html
+    assert "1 claimed profile(s) are unconfirmed" in html
+
+
 def test_missing_analysis_returns_none(tmp_path: Path) -> None:
     assert generate_report(output_dir=tmp_path, templates_dir=TEMPLATES) is None
 
