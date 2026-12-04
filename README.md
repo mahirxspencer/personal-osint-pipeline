@@ -30,9 +30,13 @@ personal-osint-pipeline/
 │   ├── enumerate_identity.py
 │   ├── phone_lookup.py
 │   ├── report.py
-│   └── socialscan_lookup.py
-├── templates/
-│   └── report_template.html
+│   ├── socialscan_lookup.py
+│   ├── util.py
+│   ├── compare_runs.py
+│   ├── verify_profiles.py
+│   └── templates/report_template.html
+├── pyproject.toml
+├── requirements-dev.txt
 ├── run_pipeline.py
 ├── requirements.txt
 ├── Dockerfile
@@ -71,6 +75,16 @@ HUNTER_API_KEY=your_hunter_key_here          # optional email finder module
 `.env` is loaded automatically when the CLI starts. When a key is missing the
 run still completes, but the report marks that source as unavailable and says
 the score may understate exposure.
+
+### Install as a command
+
+```bash
+pipx install .
+osint-pipeline --name "Jane Doe" --username janedoe123 --email janedoe@example.com
+```
+
+The report template ships inside the package, so the installed command works from
+any directory.
 
 ## Run the pipeline
 

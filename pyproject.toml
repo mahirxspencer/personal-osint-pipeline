@@ -1,9 +1,32 @@
-# Tool configuration only; this project is still a plain script + modules tree.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "personal-osint-pipeline"
+version = "1.0.0"
+description = "Authorized personal exposure review: identity enumeration, profile verification and a risk report"
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.scripts]
+osint-pipeline = "run_pipeline:main"
+
+[tool.setuptools]
+py-modules = ["run_pipeline"]
+packages = ["modules"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.package-data]
+modules = ["templates/*.html"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-exclude = [".venv", "templates"]
+exclude = [".venv", "modules/templates"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

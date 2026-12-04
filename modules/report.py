@@ -6,11 +6,14 @@ from pathlib import Path
 from typing import Any
 
 import pdfkit
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader, TemplateNotFound, select_autoescape
 
 from modules.util import read_json, safe_slug, write_text_atomic
 
 GREY = "#6b7280"
+# The template ships inside the package so an installed console script finds it
+# from any working directory.
+DEFAULT_TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 
 def _coerce_score(value: Any) -> int | None:
@@ -47,7 +50,7 @@ def _safe_url(value: Any) -> str:
 
 
 def generate_report(
-    output_dir: str | Path = "output", templates_dir: str | Path = "templates"
+    output_dir: str | Path = "output", templates_dir: str | Path | None = None
 ) -> str | None:
     print("[+] Generating report...")
 
@@ -59,12 +62,19 @@ def generate_report(
         print(f"[!] Failed to load analysis data: {exc}")
         return None
 
+    resolved_templates = (
+        Path(templates_dir) if templates_dir is not None else DEFAULT_TEMPLATES_DIR
+    )
     env = Environment(
-        loader=FileSystemLoader(str(templates_dir)),
+        loader=FileSystemLoader(str(resolved_templates)),
         autoescape=select_autoescape(["html", "xml"]),
     )
     env.filters["safe_url"] = _safe_url
-    template = env.get_template("report_template.html")
+    try:
+        template = env.get_template("report_template.html")
+    except TemplateNotFound:
+        print(f"[!] Report template not found in {resolved_templates}")
+        return None
 
     diff_path = output_path / "run_diff.json"
     if diff_path.exists():

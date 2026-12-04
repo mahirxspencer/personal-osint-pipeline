@@ -7,7 +7,7 @@ from pathlib import Path
 
 from modules.report import GREY, generate_report
 
-TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+TEMPLATES = Path(__file__).resolve().parents[1] / "modules" / "templates"
 
 
 def _seed(output_dir: Path, **overrides: object) -> None:
@@ -173,6 +173,12 @@ def test_baseline_comparison_is_rendered(tmp_path: Path) -> None:
     assert "Changes Since Baseline" in html
     assert "Blocked: HackerNews" in html
     assert "&lt;" not in html.split("Changes Since Baseline")[1]
+
+
+def test_default_template_ships_inside_the_package() -> None:
+    from modules.report import DEFAULT_TEMPLATES_DIR
+
+    assert (DEFAULT_TEMPLATES_DIR / "report_template.html").is_file()
 
 
 def test_missing_analysis_returns_none(tmp_path: Path) -> None:
