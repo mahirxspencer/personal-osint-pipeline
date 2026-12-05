@@ -8,6 +8,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 import modules.enrich_social as enrich
 import run_pipeline as cli
 from modules.compare_runs import BaselineError
@@ -46,6 +48,24 @@ def _patch_sherlock(monkeypatch) -> None:
 
 def _raise_no_space(*args: object, **kwargs: object) -> None:
     raise OSError("no space left on device")
+
+
+@pytest.fixture
+def run_offline(monkeypatch):
+    """Run the pipeline with its network and Sherlock stages stubbed."""
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+
+    def run(**overrides: object) -> int:
+        arguments: dict[str, object] = {
+            "name": "Jane Doe",
+            "username": "janedoe",
+            "email": "janedoe@example.com",
+        }
+        arguments.update(overrides)
+        return cli.run_pipeline(**arguments)
+
+    return run
 
 
 def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -382,12 +402,8 @@ def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) 
 
 
 def test_baseline_for_another_subject_is_refused_before_any_write(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, capsys
 ) -> None:
-    # Stubbed so a regression fails offline and fast instead of spending a real
-    # scan before it reaches the comparison.
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
     baseline.mkdir()
@@ -405,13 +421,7 @@ def test_baseline_for_another_subject_is_refused_before_any_write(
         encoding="utf-8",
     )
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(current),
-        baseline_dir=str(baseline),
-    )
+    exit_code = run_offline(output_dir=str(current), baseline_dir=str(baseline))
 
     assert exit_code == cli.EXIT_FAILED
     assert "is a run for username" in capsys.readouterr().err
@@ -419,10 +429,8 @@ def test_baseline_for_another_subject_is_refused_before_any_write(
 
 
 def test_baseline_that_is_not_an_analysis_is_refused_before_any_write(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
     baseline.mkdir()
@@ -430,13 +438,7 @@ def test_baseline_that_is_not_an_analysis_is_refused_before_any_write(
         json.dumps({"schema_version": 1}), encoding="utf-8"
     )
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(current),
-        baseline_dir=str(baseline),
-    )
+    exit_code = run_offline(output_dir=str(current), baseline_dir=str(baseline))
 
     assert exit_code == cli.EXIT_FAILED
     assert "not a comparable analysis result" in capsys.readouterr().err
@@ -444,10 +446,8 @@ def test_baseline_that_is_not_an_analysis_is_refused_before_any_write(
 
 
 def test_baseline_failure_during_the_comparison_fails_the_run(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
     baseline.mkdir()
@@ -470,13 +470,7 @@ def test_baseline_failure_during_the_comparison_fails_the_run(
 
     monkeypatch.setattr(cli, "compare_runs", fail_comparison)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(current),
-        baseline_dir=str(baseline),
-    )
+    exit_code = run_offline(output_dir=str(current), baseline_dir=str(baseline))
 
     assert exit_code == cli.EXIT_FAILED
     err = capsys.readouterr().err
@@ -539,20 +533,13 @@ def test_run_pipeline_rejects_an_invalid_subject_before_any_write(
 
 
 def test_a_failed_analysis_write_is_reported_not_raised(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     import modules.analyze_risk as analyze_module
 
     monkeypatch.setattr(analyze_module, "write_json_atomic", _raise_no_space)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-    )
+    exit_code = run_offline(output_dir=str(tmp_path))
 
     assert exit_code == cli.EXIT_FAILED
     err = capsys.readouterr().err
@@ -561,20 +548,13 @@ def test_a_failed_analysis_write_is_reported_not_raised(
 
 
 def test_a_failed_report_write_is_reported_not_raised(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     import modules.report as report_module
 
     monkeypatch.setattr(report_module, "write_text_atomic", _raise_no_space)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-    )
+    exit_code = run_offline(output_dir=str(tmp_path))
 
     assert exit_code == cli.EXIT_FAILED
     err = capsys.readouterr().err
@@ -583,20 +563,11 @@ def test_a_failed_report_write_is_reported_not_raised(
 
 
 def test_verification_that_cannot_be_saved_keeps_the_run_going(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
-
     monkeypatch.setattr(cli, "verify_profiles", _raise_no_space)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-        verify=True,
-    )
+    exit_code = run_offline(output_dir=str(tmp_path), verify=True)
 
     assert exit_code == cli.EXIT_OK
     analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))

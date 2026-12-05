@@ -29,6 +29,12 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 
+def _stage_failed(stage: str, exc: Exception) -> int:
+    """Report a failed stage and return the exit code the CLI promises."""
+    print(f"[!] {stage} failed: {exc}", file=sys.stderr)
+    return EXIT_FAILED
+
+
 def validate_inputs(name: str, username: str, email: str) -> list[str]:
     """Return human-readable problems with the requested subject."""
     errors: list[str] = []
@@ -111,8 +117,7 @@ def run_pipeline(
             # leaves the output directory untouched.
             load_baseline(baseline_dir, username)
         except BaselineError as exc:
-            print(f"[!] Baseline comparison failed: {exc}", file=sys.stderr)
-            return EXIT_FAILED
+            return _stage_failed("Baseline comparison", exc)
 
     try:
         output_path.mkdir(parents=True, exist_ok=True)
@@ -126,15 +131,13 @@ def run_pipeline(
             name=name, username=username, email=email, output_dir=output_path
         )
     except OSError as exc:
-        print(f"[!] Identity enumeration failed: {exc}", file=sys.stderr)
-        return EXIT_FAILED
+        return _stage_failed("Identity enumeration", exc)
 
     print("\n[2/4] Enriching social profiles")
     try:
         enrich_social(username=username, output_dir=output_path)
     except OSError as exc:
-        print(f"[!] Social enrichment failed: {exc}", file=sys.stderr)
-        return EXIT_FAILED
+        return _stage_failed("Social enrichment", exc)
 
     verification_error: str | None = None
     if verify:
@@ -166,8 +169,7 @@ def run_pipeline(
             verification_error=verification_error,
         )
     except OSError as exc:
-        print(f"[!] Risk analysis failed: {exc}", file=sys.stderr)
-        return EXIT_FAILED
+        return _stage_failed("Risk analysis", exc)
     if analysis is None:
         print(
             "[!] Risk analysis failed; no report was generated.",
@@ -180,23 +182,20 @@ def run_pipeline(
         try:
             compare_runs(baseline_dir, output_path)
         except (BaselineError, OSError, ValueError) as exc:
-            print(f"[!] Baseline comparison failed: {exc}", file=sys.stderr)
-            return EXIT_FAILED
+            return _stage_failed("Baseline comparison", exc)
 
     if history_dir:
         print("\n[+] Recording run history")
         try:
             record_history(history_dir, output_path)
         except (HistoryError, OSError, ValueError) as exc:
-            print(f"[!] History recording failed: {exc}", file=sys.stderr)
-            return EXIT_FAILED
+            return _stage_failed("History recording", exc)
 
     print("\n[4/4] Generating report")
     try:
         report = generate_report(output_dir=output_path)
     except OSError as exc:
-        print(f"[!] Report generation failed: {exc}", file=sys.stderr)
-        return EXIT_FAILED
+        return _stage_failed("Report generation", exc)
     if report is None:
         print("[!] Report generation failed.", file=sys.stderr)
         return EXIT_FAILED
