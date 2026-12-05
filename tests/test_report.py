@@ -6,7 +6,12 @@ import json
 import re
 from pathlib import Path
 
-from modules.compare_runs import DIFF_INT_FIELDS, DIFF_LIST_FIELDS, DIFF_SCORE_FIELDS
+from modules.compare_runs import (
+    DIFF_INT_FIELDS,
+    DIFF_LIST_FIELDS,
+    DIFF_SCORE_FIELDS,
+    DIFF_TEXT_FIELDS,
+)
 from modules.report import GREY, generate_report
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "modules" / "templates"
@@ -42,9 +47,13 @@ def _seed_diff(
     output_dir: Path,
     generated_at: str | None,
     changed: list[dict[str, object]] | None = None,
+    baseline_username: str | None = None,
+    baseline_generated_at: str | None = None,
 ) -> None:
     payload: dict[str, object] = {
         "schema_version": 1,
+        "baseline_username": baseline_username,
+        "baseline_generated_at": baseline_generated_at,
         "baseline_risk_score": 1,
         "current_risk_score": 0,
         "score_delta": -1,
@@ -407,6 +416,44 @@ def test_profile_url_fallback_list_is_sanitised(tmp_path: Path) -> None:
 def test_the_template_reads_only_diff_fields_that_are_validated() -> None:
     template = (TEMPLATES / "report_template.html").read_text(encoding="utf-8")
     read = set(re.findall(r"run_diff\.([a-z_]+)", template))
-    validated = set(DIFF_SCORE_FIELDS) | set(DIFF_INT_FIELDS) | set(DIFF_LIST_FIELDS)
+    validated = (
+        set(DIFF_SCORE_FIELDS)
+        | set(DIFF_INT_FIELDS)
+        | set(DIFF_LIST_FIELDS)
+        | set(DIFF_TEXT_FIELDS)
+    )
 
     assert read <= validated, read - validated
+
+
+def test_baseline_identity_is_shown_in_the_comparison(tmp_path: Path) -> None:
+    _seed(tmp_path, generated_at="2026-12-05T10:00:00Z")
+    _seed_diff(
+        tmp_path,
+        "2026-12-05T10:00:00Z",
+        baseline_username="janedoe",
+        baseline_generated_at="2026-12-04T10:00:00Z",
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "Baseline: janedoe" in html
+    assert "(2026-12-04T10:00:00Z)" in html
+
+
+def test_comparison_without_the_unconfirmed_list_is_dropped(
+    tmp_path: Path, capsys
+) -> None:
+    _seed(tmp_path, generated_at="2026-12-05T10:00:00Z")
+    _seed_diff(tmp_path, "2026-12-05T10:00:00Z")
+    diff = json.loads((tmp_path / "run_diff.json").read_text(encoding="utf-8"))
+    diff.pop("added_unconfirmed")
+    (tmp_path / "run_diff.json").write_text(json.dumps(diff), encoding="utf-8")
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert "Changes Since Baseline" not in Path(result).read_text(encoding="utf-8")
+    assert "not usable" in capsys.readouterr().out

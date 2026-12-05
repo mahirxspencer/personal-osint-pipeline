@@ -183,6 +183,8 @@
     {% if run_diff %}
     <div class="section box">
         <h2>Changes Since Baseline</h2>
+        <p class="small">Baseline: {{ run_diff.baseline_username or "not recorded" }}
+            ({{ run_diff.baseline_generated_at or "undated" }})</p>
         {% set unconfirmed_new = run_diff.added_unconfirmed|default([], true) %}
         <p><strong>Risk score:</strong>
             {{ run_diff.baseline_risk_score if run_diff.baseline_risk_score is not none else "n/a" }}

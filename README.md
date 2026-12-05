@@ -117,7 +117,8 @@ python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@e
 The comparison writes `run_diff.json` and adds a "Changes Since Baseline" section
 to the report: profiles gained or lost, claims that stopped being confirmed, HTTP
 status changes, and the movement in the risk score. The saved file records the
-baseline's username and timestamp as well, so a comparison can be audited later.
+baseline's username and timestamp when the baseline has them, and the report
+shows them, so a comparison can be audited later.
 A baseline that cannot be read, is not a comparable analysis result, or was
 written for a different username, is refused before the scan starts with exit
 code `1`, so another subject's profiles are never reported as this run's gains

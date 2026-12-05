@@ -29,6 +29,8 @@ DIFF_LIST_FIELDS = (
     "newly_verified",
     "changed",
 )
+# Optional: a diff written before this provenance existed has neither field.
+DIFF_TEXT_FIELDS = ("baseline_username", "baseline_generated_at")
 
 
 class BaselineError(RuntimeError):
@@ -204,6 +206,10 @@ def _is_usable(diff: Any) -> bool:
             return False
     for key in DIFF_INT_FIELDS:
         if not isinstance(diff.get(key), int):
+            return False
+    for key in DIFF_TEXT_FIELDS:
+        value = diff.get(key)
+        if value is not None and not isinstance(value, str):
             return False
     return all(isinstance(diff.get(key), list) for key in DIFF_LIST_FIELDS)
 
