@@ -10,6 +10,7 @@ import csv
 import shutil
 import subprocess
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,11 @@ from modules.util import safe_slug, write_json_atomic
 
 SHERLOCK_MIN_VERSION = "0.16"
 _CLAIMED_VALUES = {"claimed", "true", "yes", "taken"}
+
+
+def _stamp() -> str:
+    """Return the moment this scan was recorded, in the pipeline's format."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _to_int(value: Any) -> int | None:
@@ -76,6 +82,7 @@ def _failure(username: str, message: str, **extra: Any) -> dict[str, Any]:
         "source": "sherlock",
         "ok": False,
         "username": username,
+        "generated_at": _stamp(),
         "profiles": [],
         "platforms": [],
         "error": message,
@@ -170,6 +177,9 @@ def enrich_social(
         "source": "sherlock",
         "ok": True,
         "username": username,
+        # Verification copies this stamp, so a later run can tell whether a
+        # verification on disk describes the scan it is about to analyse.
+        "generated_at": _stamp(),
         "profiles": [platform["url"] for platform in platforms],
         "platforms": platforms,
         "sherlock_return_code": return_code,

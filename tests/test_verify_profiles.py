@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -19,15 +18,21 @@ class _Response:
         self.content = body
 
 
-def _seed_enriched(output_dir: Path, platforms: list[dict[str, Any]]) -> None:
+def _seed_enriched(
+    output_dir: Path,
+    platforms: list[dict[str, Any]],
+    generated_at: str | None = "2026-12-05T10:00:00Z",
+) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    payload = {
+    payload: dict[str, Any] = {
         "source": "sherlock",
         "ok": True,
         "username": "janedoe",
         "profiles": [str(entry["url"]) for entry in platforms],
         "platforms": platforms,
     }
+    if generated_at is not None:
+        payload["generated_at"] = generated_at
     (output_dir / "enriched_janedoe.json").write_text(
         json.dumps(payload), encoding="utf-8"
     )
@@ -209,10 +214,9 @@ def test_enrichment_newer_than_verification_wins(
             _platform("GitHub", "https://github.com/janedoe"),
             _platform("Forum", "https://forum.example/janedoe"),
         ],
+        generated_at="2026-12-12T10:00:00Z",
     )
     _seed_enumeration(tmp_path)
-    os.utime(tmp_path / "verified_janedoe.json", (1_000, 1_000))
-    os.utime(tmp_path / "enriched_janedoe.json", (2_000, 2_000))
 
     result = analyze(output_dir=tmp_path)
 
@@ -236,13 +240,12 @@ def test_failed_scan_does_not_borrow_last_runs_verification(
                 "profiles": [],
                 "platforms": [],
                 "error": "Sherlock is not installed or is not on PATH.",
+                "generated_at": "2026-12-12T10:00:00Z",
             }
         ),
         encoding="utf-8",
     )
     _seed_enumeration(tmp_path)
-    os.utime(tmp_path / "verified_janedoe.json", (1_000, 1_000))
-    os.utime(tmp_path / "enriched_janedoe.json", (2_000, 2_000))
 
     result = analyze(output_dir=tmp_path)
 
@@ -250,6 +253,63 @@ def test_failed_scan_does_not_borrow_last_runs_verification(
     assert result["assessment_complete"] is False
     assert result["risk_score"] is None
     assert result["sources"]["sherlock"]["status"] == "unavailable"
+
+
+def test_verification_cannot_rescue_a_failed_scan(tmp_path: Path) -> None:
+    stamp = "2026-12-12T10:00:00Z"
+    (tmp_path / "enriched_janedoe.json").write_text(
+        json.dumps(
+            {
+                "source": "sherlock",
+                "ok": False,
+                "username": "janedoe",
+                "profiles": [],
+                "platforms": [],
+                "error": "Sherlock is not installed or is not on PATH.",
+                "generated_at": stamp,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "verified_janedoe.json").write_text(
+        json.dumps(
+            {
+                "source": "verify",
+                "ok": True,
+                "username": "janedoe",
+                "enriched_generated_at": stamp,
+                "verification": {"confirmed": 1, "unconfirmed": 0, "results": {}},
+                "profiles": ["https://github.com/janedoe"],
+                "platforms": [_platform("GitHub", "https://github.com/janedoe")],
+            }
+        ),
+        encoding="utf-8",
+    )
+    _seed_enumeration(tmp_path)
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["assessment_complete"] is False
+    assert result["risk_score"] is None
+
+
+def test_undated_enrichment_cannot_claim_a_verification(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _seed_enriched(
+        tmp_path,
+        [_platform("GitHub", "https://github.com/janedoe")],
+        generated_at=None,
+    )
+    _patch(monkeypatch, {"https://github.com/janedoe": _Response(200, b"janedoe")})
+    verify_profiles("janedoe", output_dir=tmp_path)
+    _seed_enumeration(tmp_path)
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["sources"]["verification"]["status"] == "skipped"
 
 
 def test_analysis_falls_back_to_enrichment_without_verification(tmp_path: Path) -> None:

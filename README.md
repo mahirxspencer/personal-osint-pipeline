@@ -137,10 +137,10 @@ unconfirmed with a reason (`blocked at HTTP 403`, `username not in page`,
 `request failed`), so a page that never names the subject cannot raise the score.
 JavaScript-rendered profiles can be reported as unconfirmed by this check, so
 review those by hand. Verification is opt-in because it makes one extra request
-per claimed profile. The analysis reads whichever social result is newer, so a
-later run without `--verify` uses its fresh enrichment instead of the previous
-verification, and a failed scan is reported as incomplete instead of borrowing an
-older success.
+per claimed profile. A verification carries the timestamp of the scan it
+checked and is used only for that scan, so a later run without `--verify` keeps
+its fresh enrichment, and a failed scan is reported as incomplete instead of
+borrowing an older success.
 
 ## Following one subject over time
 

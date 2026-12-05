@@ -98,27 +98,45 @@ def _source_status(entry: dict[str, Any]) -> dict[str, str]:
     return {"status": "ok", "detail": ""}
 
 
-def _social_source(output_path: Path, slug: str) -> tuple[Path, bool]:
-    """Return the social result this run produced and whether it was verified.
+def _with_verification(
+    output_path: Path,
+    slug: str,
+    enriched: dict[str, Any],
+    warnings: list[str],
+) -> tuple[dict[str, Any], bool]:
+    """Return the social result to analyse, using this run's verification only.
 
-    Verification reads the enrichment written moments earlier, so its file is
-    the newer one. A later run without ``--verify`` rewrites only the
-    enrichment: reading the older verified file would claim a verification that
-    did not happen and hide every profile the new scan found.
+    A verified file carries the ``generated_at`` of the enrichment it checked.
+    Because ``--verify`` is opt-in and only the enrichment is rewritten by a run
+    without it, the verified file left in the directory can describe an earlier
+    scan: trusting it would report a verification that did not happen, hide the
+    profiles this scan found, and turn a failed scan into someone else's success.
     """
-    enriched = output_path / f"enriched_{slug}.json"
-    verified = output_path / f"verified_{slug}.json"
-    if not verified.is_file():
+    if enriched.get("ok") is False:
+        # A failed scan has nothing to verify, and its result must stay incomplete.
+        return enriched, False
+    verified_path = output_path / f"verified_{slug}.json"
+    if not verified_path.is_file():
+        return enriched, False
+    stamp = enriched.get("generated_at")
+    if not isinstance(stamp, str) or not stamp:
+        # An undated enrichment cannot prove any verification belongs to it.
         return enriched, False
     try:
-        if not enriched.is_file():
-            return verified, True
-        if verified.stat().st_mtime >= enriched.stat().st_mtime:
-            return verified, True
-    except OSError:
-        # Freshness cannot be established, so the verification is not trusted.
+        verified = read_json(verified_path)
+    except (OSError, ValueError) as exc:
+        warnings.append(
+            f"A verification file in this directory could not be read ({exc}); "
+            "claims keep their Sherlock status."
+        )
         return enriched, False
-    return enriched, False
+    if verified.get("enriched_generated_at") != stamp:
+        warnings.append(
+            "A verification in this directory describes an earlier scan and was "
+            "ignored, so claims show their Sherlock status instead."
+        )
+        return enriched, False
+    return verified, True
 
 
 def analyze(
@@ -140,14 +158,16 @@ def analyze(
     email = str(subject_input.get("email") or "")
 
     slug = safe_slug(username)
-    social_path, used_verification = _social_source(output_path, slug)
     try:
-        enriched = read_json(social_path)
+        enriched = read_json(output_path / f"enriched_{slug}.json")
     except (OSError, ValueError) as exc:
         print(f"[!] Failed to load enriched social data: {exc}")
         return None
 
     warnings: list[str] = []
+    enriched, used_verification = _with_verification(
+        output_path, slug, enriched, warnings
+    )
     sources: dict[str, dict[str, str]] = {}
 
     email_entry = identity.get("email_analysis") or {}

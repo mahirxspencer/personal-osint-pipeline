@@ -131,6 +131,11 @@ def verify_profiles(
             username, str(enriched.get("error") or "social enrichment did not run")
         )
 
+    # Copied so a verification can only ever describe the scan it checked.
+    enriched_stamp = enriched.get("generated_at")
+    if not isinstance(enriched_stamp, str):
+        enriched_stamp = None
+
     raw = enriched.get("platforms")
     platforms = (
         [entry for entry in raw if isinstance(entry, dict)]
@@ -142,6 +147,7 @@ def verify_profiles(
             "source": "verify",
             "ok": True,
             "username": username,
+            "enriched_generated_at": enriched_stamp,
             "verification": {"confirmed": 0, "unconfirmed": 0, "results": {}},
             "profiles": [],
             "platforms": [],
@@ -160,6 +166,7 @@ def verify_profiles(
         "source": "verify",
         "ok": True,
         "username": username,
+        "enriched_generated_at": enriched_stamp,
         "verification": {
             "confirmed": confirmed,
             "unconfirmed": len(checked) - confirmed,
