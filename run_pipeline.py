@@ -78,6 +78,14 @@ def run_pipeline(
             print(f"[!] {problem}", file=sys.stderr)
         return EXIT_USAGE
 
+    for flag, value in (
+        ("--compare-baseline", baseline_dir),
+        ("--history-dir", history_dir),
+    ):
+        if value is not None and not str(value).strip():
+            print(f"[!] {flag} needs a directory path", file=sys.stderr)
+            return EXIT_USAGE
+
     output_path = Path(output_dir)
     if not str(output_dir).strip():
         # Path("") is ".", so an empty value would write the whole run into the
@@ -253,14 +261,6 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
-    for flag, value in (
-        ("--compare-baseline", args.compare_baseline),
-        ("--history-dir", args.history_dir),
-    ):
-        if value is not None and not value.strip():
-            print(f"[!] {flag} needs a directory path", file=sys.stderr)
-            return EXIT_USAGE
-
     return run_pipeline(
         name=args.name,
         username=args.username,

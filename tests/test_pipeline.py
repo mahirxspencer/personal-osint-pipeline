@@ -532,6 +532,28 @@ def test_run_pipeline_rejects_an_invalid_subject_before_any_write(
     assert not (tmp_path / "run").exists()
 
 
+def test_run_pipeline_rejects_an_empty_directory_argument(
+    tmp_path: Path, capsys
+) -> None:
+    # The console script checks these flags; a direct call must do the same
+    # rather than silently skipping the stage.
+    for flag, argument in (
+        ("--compare-baseline", {"baseline_dir": ""}),
+        ("--history-dir", {"history_dir": ""}),
+    ):
+        exit_code = cli.run_pipeline(
+            name="Jane Doe",
+            username="janedoe",
+            email="janedoe@example.com",
+            output_dir=str(tmp_path / "run"),
+            **argument,
+        )
+
+        assert exit_code == cli.EXIT_USAGE
+        assert flag in capsys.readouterr().err
+        assert not (tmp_path / "run").exists()
+
+
 def test_a_failed_analysis_write_is_reported_not_raised(
     tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
