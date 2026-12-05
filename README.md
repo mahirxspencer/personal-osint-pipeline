@@ -120,6 +120,9 @@ the movement in the risk score. A baseline that cannot be read fails the run wit
 exit code `1`. Pointing `--compare-baseline` at the same directory as
 `--output-dir` is rejected with exit code `2`, because the analysis is written
 before the comparison and the run would otherwise be compared with itself.
+A comparison is shown only for the run that wrote it: re-running into the same
+directory without `--compare-baseline` leaves the old `run_diff.json` in place
+and out of the report, rather than presenting it as new.
 
 Re-check every claimed profile against the live page:
 
@@ -134,7 +137,10 @@ unconfirmed with a reason (`blocked at HTTP 403`, `username not in page`,
 `request failed`), so a page that never names the subject cannot raise the score.
 JavaScript-rendered profiles can be reported as unconfirmed by this check, so
 review those by hand. Verification is opt-in because it makes one extra request
-per claimed profile.
+per claimed profile. The analysis reads whichever social result is newer, so a
+later run without `--verify` uses its fresh enrichment instead of the previous
+verification, and a failed scan is reported as incomplete instead of borrowing an
+older success.
 
 ## Following one subject over time
 
@@ -167,7 +173,7 @@ creates it as the parent of `--output-dir`.
 | ---- | ------- |
 | `0` | Pipeline completed and a report was written |
 | `1` | A stage failed (bad output directory, missing analysis input, report error) |
-| `2` | Invalid arguments (empty name, malformed username or email, baseline or history equal to the output directory) |
+| `2` | Invalid arguments (empty name, malformed username or email, empty directory argument, baseline or history equal to the output directory) |
 
 An incomplete assessment (for example Sherlock is not installed) exits `0` but
 reports `Incomplete - not assessed` instead of a risk verdict.
@@ -219,7 +225,9 @@ Generated files are written to `output/` by default:
 
 - `enumeration_result.json`
 - `enriched_<username>.json`
+- `verified_<username>.json` when `--verify` is used
 - `analysis_result.json`
+- `run_diff.json` when `--compare-baseline` is used
 - `report_<username>.html`
 - `report_<username>.pdf` when wkhtmltopdf is installed and working
 - `history.json` when `--history-dir` is used
