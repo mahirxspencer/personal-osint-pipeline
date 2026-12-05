@@ -160,6 +160,54 @@ def summarise(diff: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _stamp_matches(diff_stamp: Any, run_stamp: Any) -> bool:
+    """True when a saved comparison describes the run dated ``run_stamp``."""
+    if isinstance(run_stamp, str) and run_stamp:
+        return bool(diff_stamp == run_stamp)
+    # Undated artifacts predate generated_at. Like undated history runs they are
+    # kept rather than dropped, since they can only describe that undated run.
+    return diff_stamp is None
+
+
+def _is_usable(diff: Any) -> bool:
+    """True when the template can format every value it reads from a diff."""
+    if not isinstance(diff, dict):
+        return False
+    for key in ("baseline_risk_score", "current_risk_score", "score_delta"):
+        if key not in diff or not (diff[key] is None or isinstance(diff[key], int)):
+            return False
+    for key in ("platforms_found_delta", "unchanged"):
+        if not isinstance(diff.get(key), int):
+            return False
+    lists = ("added", "removed", "newly_blocked", "newly_verified", "changed")
+    return all(isinstance(diff.get(key), list) for key in lists)
+
+
+def load_for_report(
+    output_dir: str | Path, generated_at: Any
+) -> dict[str, Any] | None:
+    """Return the comparison beside this run, or None when it is not this run's.
+
+    ``run_diff.json`` stays in the output directory, so a later run into the same
+    directory would otherwise render an old comparison as if it were current.
+    """
+    diff_path = Path(output_dir) / DIFF_FILE
+    if not diff_path.is_file():
+        return None
+    try:
+        diff = read_json(diff_path)
+    except (OSError, ValueError) as exc:
+        print(f"[!] Ignoring unreadable run comparison: {exc}")
+        return None
+    if not _is_usable(diff):
+        print("[!] Ignoring run comparison that is not usable.")
+        return None
+    if not _stamp_matches(diff.get("generated_at"), generated_at):
+        print("[!] Ignoring run comparison that does not describe this run.")
+        return None
+    return diff
+
+
 def compare_runs(
     baseline_dir: str | Path, output_dir: str | Path = "output"
 ) -> dict[str, Any]:

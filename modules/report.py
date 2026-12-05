@@ -8,6 +8,7 @@ from typing import Any
 import pdfkit
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound, select_autoescape
 
+from modules.compare_runs import load_for_report as load_diff_for_report
 from modules.history import load_for_report
 from modules.util import read_json, safe_slug, write_text_atomic
 
@@ -50,30 +51,6 @@ def _safe_url(value: Any) -> str:
     return candidate
 
 
-def _diff_for(output_path: Path, data: dict[str, Any]) -> dict[str, Any] | None:
-    """Return the comparison beside this run only when it describes this run.
-
-    ``run_diff.json`` stays in the output directory after a run that used
-    ``--compare-baseline``, so a later run into the same directory would
-    otherwise render an old comparison as if it were current. The comparison
-    records the ``generated_at`` of the analysis it was made from, and both
-    sides must carry the same non-empty stamp.
-    """
-    diff_path = output_path / "run_diff.json"
-    if not diff_path.is_file():
-        return None
-    try:
-        diff = read_json(diff_path)
-    except (OSError, ValueError) as exc:
-        print(f"[!] Ignoring unreadable run comparison: {exc}")
-        return None
-    stamp = data.get("generated_at")
-    if not isinstance(stamp, str) or not stamp or diff.get("generated_at") != stamp:
-        print("[!] Ignoring run comparison that does not describe this run.")
-        return None
-    return diff
-
-
 def generate_report(
     output_dir: str | Path = "output", templates_dir: str | Path | None = None
 ) -> str | None:
@@ -101,7 +78,7 @@ def generate_report(
         print(f"[!] Report template not found in {resolved_templates}")
         return None
 
-    run_diff = _diff_for(output_path, data)
+    run_diff = load_diff_for_report(output_path, data.get("generated_at"))
     if run_diff is not None:
         data["run_diff"] = run_diff
 
@@ -137,10 +114,6 @@ def generate_report(
         return str(pdf_path)
     except Exception as exc:
         print(f"[!] PDF generation failed ({type(exc).__name__}): {exc}")
-        print(
-            "[!] Install wkhtmltopdf to enable PDF output: "
-            "https://wkhtmltopdf.org/downloads.html"
-        )
         print("[+] HTML report is still available.")
         return str(html_path)
 
