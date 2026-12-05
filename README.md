@@ -235,3 +235,7 @@ The report intentionally summarizes breach exposure only. It does not store or d
 2. Manually verify each returned profile URL before treating it as a true match.
 3. Use the report to identify cleanup actions: reduce username reuse, remove stale profiles, strengthen MFA, and rotate exposed credentials.
 4. Keep generated output private and do not commit it to GitHub.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
