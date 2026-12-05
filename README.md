@@ -154,6 +154,10 @@ run, so a monthly scan shows whether exposure is growing or being cleaned up.
 Runs without a `generated_at` (written before the field existed) are listed first
 as undated rather than dropped.
 
+`--history-dir` must be a different directory from `--output-dir`; pointing both at
+one directory is rejected with exit code `2`, because such a series would only ever
+contain the run being written.
+
 `reports/` is gitignored, because these directories hold personal data.
 
 ## Exit codes
@@ -162,7 +166,7 @@ as undated rather than dropped.
 | ---- | ------- |
 | `0` | Pipeline completed and a report was written |
 | `1` | A stage failed (bad output directory, missing analysis input, report error) |
-| `2` | Invalid arguments (empty name, malformed username or email, baseline equal to the output directory) |
+| `2` | Invalid arguments (empty name, malformed username or email, baseline or history equal to the output directory) |
 
 An incomplete assessment (for example Sherlock is not installed) exits `0` but
 reports `Incomplete - not assessed` instead of a risk verdict.

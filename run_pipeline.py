@@ -83,6 +83,14 @@ def run_pipeline(
         )
         return EXIT_USAGE
 
+    if history_dir and _same_directory(Path(history_dir), output_path):
+        print(
+            "[!] --history-dir must point at the folder that holds the runs, not "
+            "at --output-dir: it would only ever see this run.",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
     try:
         output_path.mkdir(parents=True, exist_ok=True)
     except OSError as exc:

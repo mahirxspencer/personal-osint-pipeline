@@ -8,6 +8,7 @@ from typing import Any
 import pdfkit
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound, select_autoescape
 
+from modules.history import load_for_report
 from modules.util import read_json, safe_slug, write_text_atomic
 
 GREY = "#6b7280"
@@ -49,45 +50,6 @@ def _safe_url(value: Any) -> str:
     return candidate
 
 
-def _usable_history(
-    history: Any, output_path: Path, generated_at: Any
-) -> dict[str, Any] | None:
-    """Return a history payload only when it is well formed and describes this run.
-
-    history.json is data on disk, so it can be hand-edited, left half-written by an
-    interrupted run, or left behind by an earlier run in the same directory. The
-    template trusts its shapes, so anything unexpected is dropped here instead.
-    """
-    if not isinstance(history, dict):
-        return None
-    if not isinstance(history.get("count"), int) or history["count"] < 1:
-        return None
-    series = history.get("series")
-    if not isinstance(series, list):
-        return None
-    if not isinstance(history.get("first"), dict):
-        return None
-    if not isinstance(history.get("latest"), dict):
-        return None
-
-    current = output_path.resolve()
-    for entry in series:
-        if not isinstance(entry, dict):
-            continue
-        run_dir = entry.get("run_dir")
-        if not isinstance(run_dir, str) or not run_dir:
-            continue
-        try:
-            same_dir = Path(run_dir).resolve() == current
-        except OSError:
-            continue
-        # The stamp ties the series to the analysis beside it: a leftover file from
-        # an earlier run in this directory would carry a different one.
-        if same_dir and entry.get("generated_at") == generated_at:
-            return history
-    return None
-
-
 def generate_report(
     output_dir: str | Path = "output", templates_dir: str | Path | None = None
 ) -> str | None:
@@ -122,16 +84,9 @@ def generate_report(
         except (OSError, ValueError) as exc:
             print(f"[!] Ignoring unreadable run comparison: {exc}")
 
-    history_path = output_path / "history.json"
-    if history_path.exists():
-        try:
-            history = _usable_history(
-                read_json(history_path), output_path, data.get("generated_at")
-            )
-            if history is not None:
-                data["history"] = history
-        except (OSError, ValueError) as exc:
-            print(f"[!] Ignoring unreadable run history: {exc}")
+    history = load_for_report(output_path)
+    if history is not None:
+        data["history"] = history
 
     complete = data.get("assessment_complete", True) is not False
     score = _coerce_score(data.get("risk_score"))

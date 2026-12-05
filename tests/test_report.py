@@ -78,12 +78,35 @@ def test_history_section_shows_score_and_profile_movement(tmp_path: Path) -> Non
     assert result is not None
     html = Path(result).read_text(encoding="utf-8")
     assert "Run History (2 runs)" in html
-    assert "Confirmed profiles:" in html
+    assert "3 &rarr; 6" in html
+    assert "(+3)" in html
 
 
 def test_malformed_history_is_ignored(tmp_path: Path) -> None:
     _seed(tmp_path, generated_at="2026-12-12T10:00:00Z")
     _seed_history(tmp_path, {"count": "2", "series": []})
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert "Run History" not in Path(result).read_text(encoding="utf-8")
+
+
+def test_history_without_the_movement_keys_is_ignored(tmp_path: Path) -> None:
+    _seed(tmp_path, generated_at="2026-12-12T10:00:00Z")
+    first = _history_entry(tmp_path / "2026-12-05", "2026-12-05T10:00:00Z", score=1)
+    latest = _history_entry(tmp_path, "2026-12-12T10:00:00Z", score=4)
+    _seed_history(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "count": 2,
+            "first": first,
+            "latest": latest,
+            "score_delta": 3,
+            "series": [first, latest],
+        },
+    )
 
     result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
 

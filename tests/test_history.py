@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from modules.history import HistoryError, collect_runs, record_history, summarise
+from modules.history import (
+    HistoryError,
+    collect_runs,
+    load_for_report,
+    record_history,
+    summarise,
+)
 
 STAMP = "2026-12-05T10:00:00Z"
 
@@ -133,6 +139,77 @@ def test_other_subjects_are_left_out_of_the_series(tmp_path: Path) -> None:
     history = record_history(root, current)
 
     assert history["count"] == 1
+
+
+def test_load_for_report_returns_the_series_for_this_run(tmp_path: Path) -> None:
+    _write(tmp_path / "2026-12-05", generated_at="2026-12-05T10:00:00Z", score=1)
+    _write(tmp_path, generated_at="2026-12-12T10:00:00Z", score=4)
+    record_history(tmp_path, tmp_path)
+
+    loaded = load_for_report(tmp_path)
+
+    assert loaded is not None
+    assert loaded["count"] == 2
+    assert loaded["first"]["risk_score"] == 1
+    assert loaded["latest"]["risk_score"] == 4
+
+
+def test_load_for_report_derives_the_ends_from_the_series(tmp_path: Path) -> None:
+    _write(tmp_path, generated_at="2026-12-12T10:00:00Z", score=4)
+    entry = {
+        "generated_at": "2026-12-12T10:00:00Z",
+        "risk_score": 4,
+        "flag": "High Risk",
+        "platforms_found": 6,
+        "platforms_unconfirmed": 0,
+        "run_dir": str(tmp_path),
+    }
+    (tmp_path / "history.json").write_text(
+        json.dumps(
+            {
+                "count": 1,
+                "first": {"risk_score": 99},
+                "latest": {"risk_score": 99},
+                "score_delta": 0,
+                "platforms_delta": 0,
+                "series": [entry],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = load_for_report(tmp_path)
+
+    assert loaded is not None
+    assert loaded["first"] == entry
+    assert loaded["latest"] == entry
+
+
+def test_load_for_report_rejects_a_series_it_cannot_format(tmp_path: Path) -> None:
+    _write(tmp_path, generated_at="2026-12-12T10:00:00Z", score=4)
+    entry = {
+        "generated_at": "2026-12-12T10:00:00Z",
+        "risk_score": 4,
+        "flag": "High Risk",
+        "platforms_found": 6,
+        "platforms_unconfirmed": 0,
+        "run_dir": str(tmp_path),
+    }
+
+    for payload in (
+        {"count": 1, "score_delta": 0, "series": [entry]},
+        {"count": 1, "score_delta": 0, "platforms_delta": 0, "series": [{**entry, "flag": None}]},
+        {"count": 1, "score_delta": "0", "platforms_delta": 0, "series": [entry]},
+        {"count": 1, "score_delta": 0, "platforms_delta": 0, "series": []},
+    ):
+        (tmp_path / "history.json").write_text(json.dumps(payload), encoding="utf-8")
+        assert load_for_report(tmp_path) is None, payload
+
+
+def test_load_for_report_returns_none_without_a_history_file(tmp_path: Path) -> None:
+    _write(tmp_path)
+
+    assert load_for_report(tmp_path) is None
 
 
 def test_missing_history_directory_is_an_error(tmp_path: Path) -> None:

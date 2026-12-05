@@ -221,6 +221,26 @@ def test_output_path_that_is_a_file_is_reported_before_the_baseline(
     assert "--compare-baseline" not in err
 
 
+def test_history_dir_equal_to_the_output_directory_is_rejected(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir="run",
+        history_dir=str(tmp_path / "run"),
+    )
+
+    assert exit_code == cli.EXIT_USAGE
+    assert "--history-dir" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()
+
+
 def test_cli_forwards_the_history_flag(tmp_path: Path, monkeypatch, capsys) -> None:
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)
