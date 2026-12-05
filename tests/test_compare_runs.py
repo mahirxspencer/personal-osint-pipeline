@@ -187,6 +187,21 @@ def test_baseline_for_another_subject_is_refused(tmp_path: Path) -> None:
     assert not (current / "run_diff.json").exists()
 
 
+def test_baseline_that_is_not_an_analysis_is_refused(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    baseline.mkdir()
+    (baseline / "analysis_result.json").write_text(
+        json.dumps({"schema_version": 1}), encoding="utf-8"
+    )
+    _seed(current, [_platform("GitHub", "https://github.com/u")])
+
+    with pytest.raises(BaselineError, match="not a comparable analysis result"):
+        compare_runs(baseline, current)
+
+    assert not (current / "run_diff.json").exists()
+
+
 def test_baseline_in_another_case_is_the_same_subject(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"

@@ -208,8 +208,19 @@ def load_diff_for_report(
     return diff
 
 
+def _is_analysis(analysis: dict[str, Any]) -> bool:
+    """True when the file carries the fields a comparison needs."""
+    score = analysis.get("risk_score")
+    return (
+        isinstance(analysis.get("platforms"), list)
+        and isinstance(analysis.get("flag"), str)
+        and isinstance(analysis.get("platforms_found"), int)
+        and (score is None or isinstance(score, int))
+    )
+
+
 def load_baseline(baseline_dir: str | Path, username: str) -> dict[str, Any]:
-    """Read the baseline run, refusing one written for another subject.
+    """Read the baseline, refusing a file that is not this subject's analysis.
 
     run_pipeline calls this before the scan so a wrong --compare-baseline fails
     without writing anything, and compare_runs calls it to build the diff.
@@ -219,6 +230,10 @@ def load_baseline(baseline_dir: str | Path, username: str) -> dict[str, Any]:
         baseline = read_json(baseline_path)
     except (OSError, ValueError) as exc:
         raise BaselineError(f"could not read {baseline_path}: {exc}") from exc
+    if not _is_analysis(baseline):
+        # Any readable JSON object would otherwise produce a "no changes" diff
+        # and a report claiming the two runs had been compared.
+        raise BaselineError(f"{baseline_path} is not a comparable analysis result")
     saved = str(baseline.get("username") or "").strip()
     current = str(username).strip()
     if saved and current and subject_key(saved) != subject_key(current):

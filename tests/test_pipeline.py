@@ -10,6 +10,7 @@ from pathlib import Path
 
 import modules.enrich_social as enrich
 import run_pipeline as cli
+from modules.compare_runs import BaselineError
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = "username,name,url_main,url_user,exists,http_status,response_time_s\n"
@@ -391,7 +392,16 @@ def test_baseline_for_another_subject_is_refused_before_any_write(
     current = tmp_path / "current"
     baseline.mkdir()
     (baseline / "analysis_result.json").write_text(
-        json.dumps({"schema_version": 1, "username": "johndoe", "platforms": []}),
+        json.dumps(
+            {
+                "schema_version": 1,
+                "username": "johndoe",
+                "risk_score": 0,
+                "flag": "Low Risk",
+                "platforms_found": 0,
+                "platforms": [],
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -406,6 +416,73 @@ def test_baseline_for_another_subject_is_refused_before_any_write(
     assert exit_code == cli.EXIT_FAILED
     assert "is a run for username" in capsys.readouterr().err
     assert not current.exists()
+
+
+def test_baseline_that_is_not_an_analysis_is_refused_before_any_write(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    baseline.mkdir()
+    (baseline / "analysis_result.json").write_text(
+        json.dumps({"schema_version": 1}), encoding="utf-8"
+    )
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(current),
+        baseline_dir=str(baseline),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "not a comparable analysis result" in capsys.readouterr().err
+    assert not current.exists()
+
+
+def test_baseline_failure_during_the_comparison_fails_the_run(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    baseline.mkdir()
+    (baseline / "analysis_result.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "username": "janedoe",
+                "risk_score": 0,
+                "flag": "Low Risk",
+                "platforms_found": 0,
+                "platforms": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fail_comparison(*args: object, **kwargs: object) -> None:
+        raise BaselineError("the baseline changed during the scan")
+
+    monkeypatch.setattr(cli, "compare_runs", fail_comparison)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(current),
+        baseline_dir=str(baseline),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    err = capsys.readouterr().err
+    assert "Baseline comparison failed: the baseline changed during the scan" in err
+    assert (current / "analysis_result.json").exists()
+    assert not (current / "run_diff.json").exists()
 
 
 def test_empty_directory_flags_are_rejected(tmp_path: Path, monkeypatch, capsys) -> None:

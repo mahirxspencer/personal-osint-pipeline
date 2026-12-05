@@ -117,11 +117,12 @@ python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@e
 The comparison writes `run_diff.json` and adds a "Changes Since Baseline" section
 to the report: profiles gained or lost, claims that stopped being confirmed, HTTP
 status changes, and the movement in the risk score. A baseline that cannot be
-read, or that was written for a different username, is refused before the scan
-starts with exit code `1`, so another subject's profiles are never reported as
-this run's gains and losses. Pointing `--compare-baseline` at the same directory as
-`--output-dir` is rejected with exit code `2`, because the analysis is written
-before the comparison and the run would otherwise be compared with itself.
+read, is not a comparable analysis result, or was written for a different
+username, is refused before the scan starts with exit code `1`, so another
+subject's profiles are never reported as this run's gains and losses. Pointing
+`--compare-baseline` at the same directory as `--output-dir` is rejected with
+exit code `2`, because the analysis is written before the comparison and the
+run would otherwise be compared with itself.
 A comparison is shown only for the run that wrote it: re-running into the same
 directory without `--compare-baseline` leaves the old `run_diff.json` in place
 and out of the report, rather than presenting it as new.
