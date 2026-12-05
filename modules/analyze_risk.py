@@ -167,6 +167,10 @@ def analyze(
         email_breached = breach_found
         if breach_result.get("error"):
             email_breached = f"Check failed: {breach_result['error']}"
+            warnings.append(
+                "Breach exposure could not be checked, so the score may understate "
+                "exposure."
+            )
             sources["breachdirectory"] = {
                 "status": "error",
                 "detail": str(breach_result["error"]),

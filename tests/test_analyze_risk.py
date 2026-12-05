@@ -85,6 +85,25 @@ def test_scoring_boundaries(
     assert result["assessment_complete"] is True
 
 
+def test_failed_breach_check_warns_that_the_score_understates(
+    tmp_path: Path, monkeypatch
+) -> None:
+    failure = {
+        "checked": False,
+        "found": False,
+        "breach_count": 0,
+        "error": "Missing RAPIDAPI_KEY",
+    }
+    monkeypatch.setattr(risk, "check_breachdirectory", lambda email: failure)
+    _seed(tmp_path)
+
+    result = analyze(output_dir=tmp_path, use_breach_api=True)
+
+    assert result is not None
+    assert result["sources"]["breachdirectory"]["status"] == "error"
+    assert any("Breach exposure could not be checked" in w for w in result["warnings"])
+
+
 def test_analysis_records_a_utc_generation_timestamp(tmp_path: Path) -> None:
     _seed(tmp_path)
 
