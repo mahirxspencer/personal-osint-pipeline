@@ -65,6 +65,12 @@ def run_pipeline(
 ) -> int:
     """Run all four stages and return a process exit code."""
     output_path = Path(output_dir)
+    if not output_dir.strip():
+        # Path("") is ".", so an empty value would write the whole run into the
+        # current directory.
+        print("[!] --output-dir needs a directory path", file=sys.stderr)
+        return EXIT_USAGE
+
     if output_path.exists() and not output_path.is_dir():
         # Named here rather than by the mkdir below, so a path that is a file is
         # blamed on --output-dir and not on --compare-baseline.
@@ -222,7 +228,6 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
 
     for flag, value in (
-        ("--output-dir", args.output_dir),
         ("--compare-baseline", args.compare_baseline),
         ("--history-dir", args.history_dir),
     ):

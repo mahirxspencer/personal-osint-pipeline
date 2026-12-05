@@ -360,7 +360,8 @@ def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) 
     assert "Baseline comparison failed" in capsys.readouterr().err
 
 
-def test_empty_directory_flags_are_rejected(capsys) -> None:
+def test_empty_directory_flags_are_rejected(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
     for flag in ("--compare-baseline", "--history-dir", "--output-dir"):
         exit_code = cli.main(
             [
@@ -377,6 +378,22 @@ def test_empty_directory_flags_are_rejected(capsys) -> None:
 
         assert exit_code == cli.EXIT_USAGE
         assert flag in capsys.readouterr().err
+
+
+def test_empty_output_dir_is_rejected_before_any_write(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    # run_pipeline is the function the console script delegates to, so the guard
+    # has to hold there and not only in argument parsing.
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe", username="janedoe", email="janedoe@example.com", output_dir=""
+    )
+
+    assert exit_code == cli.EXIT_USAGE
+    assert "--output-dir" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_main_loads_dotenv_before_anything_else(monkeypatch, capsys) -> None:
