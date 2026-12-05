@@ -74,6 +74,29 @@ def test_diff_records_the_run_it_describes(tmp_path: Path) -> None:
     assert diff["baseline_username"] == "janedoe"
 
 
+def test_baseline_dated_after_this_run_is_refused(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [], generated_at="2026-12-12T10:00:00Z")
+    _seed(current, [], generated_at="2026-12-05T10:00:00Z")
+
+    with pytest.raises(BaselineError, match="is dated after this run"):
+        compare_runs(baseline, current)
+
+    assert not (current / "run_diff.json").exists()
+
+
+def test_baseline_with_the_same_timestamp_is_compared(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [], generated_at="2026-12-05T10:00:00Z")
+    _seed(current, [], generated_at="2026-12-05T10:00:00Z")
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["score_delta"] == 0
+
+
 def test_newly_blocked_claim_is_not_reported_as_removal(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"

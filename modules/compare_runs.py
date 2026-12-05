@@ -75,6 +75,19 @@ def _username(analysis: dict[str, Any]) -> str | None:
     return value or None
 
 
+def _dated_after(baseline: dict[str, Any], current: dict[str, Any]) -> bool:
+    """True when both runs are dated and the baseline is the later one."""
+    before = baseline.get("generated_at")
+    after = current.get("generated_at")
+    return (
+        isinstance(before, str)
+        and bool(before)
+        and isinstance(after, str)
+        and bool(after)
+        and before > after
+    )
+
+
 def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
     before = _index(baseline)
     after = _index(current)
@@ -286,6 +299,13 @@ def compare_runs(
 
     current = read_json(current_path)
     baseline = load_baseline(baseline_dir, str(current.get("username") or ""))
+    if _dated_after(baseline, current):
+        # A forward comparison would report this run's gains and losses backwards,
+        # and the report would label a later run as the baseline.
+        raise BaselineError(
+            f"{baseline_path} is dated after this run "
+            f"({baseline['generated_at']} > {current['generated_at']})"
+        )
     diff = _compare(baseline, current)
     write_json_atomic(Path(output_dir) / DIFF_FILE, diff)
     for line in summarise(diff):
