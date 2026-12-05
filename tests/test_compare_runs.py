@@ -70,6 +70,8 @@ def test_diff_records_the_run_it_describes(tmp_path: Path) -> None:
     diff = compare_runs(baseline, current)
 
     assert diff["generated_at"] == "2026-12-05T10:00:00Z"
+    assert diff["baseline_generated_at"] == "2026-12-04T10:00:00Z"
+    assert diff["baseline_username"] == "janedoe"
 
 
 def test_newly_blocked_claim_is_not_reported_as_removal(tmp_path: Path) -> None:
@@ -229,3 +231,4 @@ def test_baseline_without_a_username_is_still_comparable(tmp_path: Path) -> None
     diff = compare_runs(baseline, current)
 
     assert diff["unchanged"] == 1
+    assert diff["baseline_username"] is None

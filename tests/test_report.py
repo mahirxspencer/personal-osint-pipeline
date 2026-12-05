@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
+from modules.compare_runs import DIFF_INT_FIELDS, DIFF_LIST_FIELDS, DIFF_SCORE_FIELDS
 from modules.report import GREY, generate_report
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "modules" / "templates"
@@ -50,6 +52,7 @@ def _seed_diff(
         "current_flag": "Low Risk",
         "platforms_found_delta": -1,
         "added": [],
+        "added_unconfirmed": [],
         "removed": [],
         "newly_blocked": [
             {
@@ -399,3 +402,11 @@ def test_profile_url_fallback_list_is_sanitised(tmp_path: Path) -> None:
     html = Path(result).read_text(encoding="utf-8")
     assert 'href="javascript:alert(1)"' not in html
     assert '<a href="https://www.github.com/janedoe"' in html
+
+
+def test_the_template_reads_only_diff_fields_that_are_validated() -> None:
+    template = (TEMPLATES / "report_template.html").read_text(encoding="utf-8")
+    read = set(re.findall(r"run_diff\.([a-z_]+)", template))
+    validated = set(DIFF_SCORE_FIELDS) | set(DIFF_INT_FIELDS) | set(DIFF_LIST_FIELDS)
+
+    assert read <= validated, read - validated

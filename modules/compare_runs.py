@@ -17,6 +17,18 @@ SCHEMA_VERSION = 1
 ANALYSIS_FILE = "analysis_result.json"
 DIFF_FILE = "run_diff.json"
 DEFAULT_STATUS = "verified"
+# Everything the report template reads. A test keeps the template inside this
+# contract, so a new field cannot be rendered without being validated first.
+DIFF_SCORE_FIELDS = ("baseline_risk_score", "current_risk_score", "score_delta")
+DIFF_INT_FIELDS = ("platforms_found_delta", "unchanged")
+DIFF_LIST_FIELDS = (
+    "added",
+    "added_unconfirmed",
+    "removed",
+    "newly_blocked",
+    "newly_verified",
+    "changed",
+)
 
 
 class BaselineError(RuntimeError):
@@ -53,6 +65,12 @@ def _index(analysis: dict[str, Any]) -> dict[str, dict[str, Any]]:
 def _score(analysis: dict[str, Any]) -> int | None:
     value = analysis.get("risk_score")
     return value if isinstance(value, int) else None
+
+
+def _username(analysis: dict[str, Any]) -> str | None:
+    """Return the username an analysis was written for, or None when it has none."""
+    value = str(analysis.get("username") or "").strip()
+    return value or None
 
 
 def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
@@ -98,11 +116,19 @@ def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any
     )
 
     stamp = current.get("generated_at")
+    baseline_stamp = baseline.get("generated_at")
     return {
         "schema_version": SCHEMA_VERSION,
         # Ties the comparison to the run it describes: a diff left behind by an
         # earlier run must not be rendered against a later one.
         "generated_at": stamp if isinstance(stamp, str) and stamp else None,
+        # Which run this was compared with, so a saved file can be audited later.
+        "baseline_username": _username(baseline),
+        "baseline_generated_at": (
+            baseline_stamp
+            if isinstance(baseline_stamp, str) and baseline_stamp
+            else None
+        ),
         "baseline_risk_score": baseline_score,
         "current_risk_score": current_score,
         "score_delta": score_delta,
@@ -173,14 +199,13 @@ def _is_usable(diff: Any) -> bool:
     """True when the template can format every value it reads from a diff."""
     if not isinstance(diff, dict):
         return False
-    for key in ("baseline_risk_score", "current_risk_score", "score_delta"):
+    for key in DIFF_SCORE_FIELDS:
         if key not in diff or not (diff[key] is None or isinstance(diff[key], int)):
             return False
-    for key in ("platforms_found_delta", "unchanged"):
+    for key in DIFF_INT_FIELDS:
         if not isinstance(diff.get(key), int):
             return False
-    lists = ("added", "removed", "newly_blocked", "newly_verified", "changed")
-    return all(isinstance(diff.get(key), list) for key in lists)
+    return all(isinstance(diff.get(key), list) for key in DIFF_LIST_FIELDS)
 
 
 def load_diff_for_report(
@@ -234,7 +259,7 @@ def load_baseline(baseline_dir: str | Path, username: str) -> dict[str, Any]:
         # Any readable JSON object would otherwise produce a "no changes" diff
         # and a report claiming the two runs had been compared.
         raise BaselineError(f"{baseline_path} is not a comparable analysis result")
-    saved = str(baseline.get("username") or "").strip()
+    saved = _username(baseline)
     current = str(username).strip()
     if saved and current and subject_key(saved) != subject_key(current):
         # A baseline for someone else would be reported as this subject's gains
