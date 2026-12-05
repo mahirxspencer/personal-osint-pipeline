@@ -48,6 +48,7 @@ files = [
     "modules/analyze_risk.py",
     "modules/report.py",
     "modules/compare_runs.py",
+    "modules/history.py",
     "modules/verify_profiles.py",
     "modules/check_breaches.py",
     "modules/veriphone.py",

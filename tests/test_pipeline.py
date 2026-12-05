@@ -221,6 +221,55 @@ def test_output_path_that_is_a_file_is_reported_before_the_baseline(
     assert "--compare-baseline" not in err
 
 
+def test_history_dir_records_runs_and_shows_the_trend(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    root = tmp_path / "reports"
+    first = root / "2026-12-05"
+    second = root / "2026-12-12"
+
+    for run_dir in (first, second):
+        assert (
+            cli.run_pipeline(
+                name="Jane Doe",
+                username="janedoe",
+                email="janedoe@example.com",
+                output_dir=str(run_dir),
+                history_dir=str(root),
+            )
+            == cli.EXIT_OK
+        )
+
+    history = json.loads((second / "history.json").read_text(encoding="utf-8"))
+    assert history["count"] == 2
+    assert history["score_delta"] == 0
+    html = (second / "report_janedoe.html").read_text(encoding="utf-8")
+    assert "Run History (2 runs)" in html
+    capsys.readouterr()
+
+
+def test_history_dir_that_is_a_file_fails_the_run(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    marker = tmp_path / "not-a-directory"
+    marker.write_text("x", encoding="utf-8")
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path / "run"),
+        history_dir=str(marker),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "History recording failed" in capsys.readouterr().err
+
+
 def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)

@@ -83,6 +83,13 @@ def generate_report(
         except (OSError, ValueError) as exc:
             print(f"[!] Ignoring unreadable run comparison: {exc}")
 
+    history_path = output_path / "history.json"
+    if history_path.exists():
+        try:
+            data["history"] = read_json(history_path)
+        except (OSError, ValueError) as exc:
+            print(f"[!] Ignoring unreadable run history: {exc}")
+
     complete = data.get("assessment_complete", True) is not False
     score = _coerce_score(data.get("risk_score"))
     if not complete or score is None:

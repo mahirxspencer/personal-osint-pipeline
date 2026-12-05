@@ -33,6 +33,7 @@ personal-osint-pipeline/
 │   ├── socialscan_lookup.py
 │   ├── util.py
 │   ├── compare_runs.py
+│   ├── history.py
 │   ├── verify_profiles.py
 │   └── templates/report_template.html
 ├── pyproject.toml
@@ -135,6 +136,26 @@ JavaScript-rendered profiles can be reported as unconfirmed by this check, so
 review those by hand. Verification is opt-in because it makes one extra request
 per claimed profile.
 
+## Following one subject over time
+
+Put each run in its own directory inside a per-subject folder, and pass that folder
+as the history root:
+
+```bash
+python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@example.com \
+    --output-dir reports/janedoe/2026-12-05 --history-dir reports/janedoe
+```
+
+Each run writes `history.json` into its own output directory, listing every analysis
+found under `--history-dir` (the directory itself and its immediate subdirectories)
+for the same username, ordered by `generated_at`, with the movement between the first
+and the latest run. The report adds a "Run History" table once there is more than one
+run, so a monthly scan shows whether exposure is growing or being cleaned up.
+Runs without a `generated_at` (written before the field existed) are listed first
+as undated rather than dropped.
+
+`reports/` is gitignored, because these directories hold personal data.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -196,6 +217,7 @@ Generated files are written to `output/` by default:
 - `analysis_result.json`
 - `report_<username>.html`
 - `report_<username>.pdf` when wkhtmltopdf is installed and working
+- `history.json` when `--history-dir` is used
 
 The analysis JSON records `generated_at`, an ISO-8601 UTC timestamp, so repeated
 runs of the same subject can be ordered from their own contents.

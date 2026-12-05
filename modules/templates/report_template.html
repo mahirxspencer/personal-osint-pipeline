@@ -234,6 +234,35 @@
         {% endif %}
     </div>
     {% endif %}
+    {% if history and history.count > 1 %}
+    <div class="section box">
+        <h2>Run History ({{ history.count }} runs)</h2>
+        <p><strong>Risk score:</strong>
+            {{ history.first.risk_score if history.first.risk_score is not none else "n/a" }}
+            &rarr;
+            {{ history.latest.risk_score if history.latest.risk_score is not none else "n/a" }}
+            {% if history.score_delta is not none %}({{ "+%d" % history.score_delta if history.score_delta > 0 else history.score_delta }}){% endif %}
+        </p>
+        <table>
+            <tr>
+                <th>Run (UTC)</th>
+                <th>Score</th>
+                <th>Profiles</th>
+                <th>Unconfirmed</th>
+                <th>Flag</th>
+            </tr>
+            {% for run in history.series %}
+            <tr>
+                <td>{{ run.generated_at or "undated" }}</td>
+                <td>{{ run.risk_score if run.risk_score is not none else "n/a" }}</td>
+                <td>{{ run.platforms_found }}</td>
+                <td>{{ run.platforms_unconfirmed }}</td>
+                <td>{{ run.flag }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+    {% endif %}
 </body>
 
 </html>
