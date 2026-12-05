@@ -222,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
 
     for flag, value in (
+        ("--output-dir", args.output_dir),
         ("--compare-baseline", args.compare_baseline),
         ("--history-dir", args.history_dir),
     ):

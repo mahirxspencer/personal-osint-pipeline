@@ -361,7 +361,7 @@ def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) 
 
 
 def test_empty_directory_flags_are_rejected(capsys) -> None:
-    for flag in ("--compare-baseline", "--history-dir"):
+    for flag in ("--compare-baseline", "--history-dir", "--output-dir"):
         exit_code = cli.main(
             [
                 "--name",
