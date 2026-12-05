@@ -113,10 +113,14 @@ def run_pipeline(
         print(f"[!] Social enrichment failed: {exc}", file=sys.stderr)
         return EXIT_FAILED
 
+    verification_error: str | None = None
     if verify:
         print("\n[+] Verifying claimed profiles")
         verification = verify_profiles(username=username, output_dir=output_path)
         if not verification.get("ok"):
+            verification_error = str(
+                verification.get("error") or "verification did not run"
+            )
             print(
                 "[!] Continuing without verification; claims keep their "
                 "Sherlock status.",
@@ -124,7 +128,11 @@ def run_pipeline(
             )
 
     print("\n[3/4] Analyzing risk")
-    analysis = analyze(output_dir=output_path, use_breach_api=use_breach_api)
+    analysis = analyze(
+        output_dir=output_path,
+        use_breach_api=use_breach_api,
+        verification_error=verification_error,
+    )
     if analysis is None:
         print(
             "[!] Risk analysis failed; no report was generated.",

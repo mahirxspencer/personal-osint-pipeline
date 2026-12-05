@@ -316,6 +316,34 @@ def test_history_dir_that_is_a_file_fails_the_run(
     assert "History recording failed" in capsys.readouterr().err
 
 
+def test_failed_verification_is_reported_as_an_error(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    monkeypatch.setattr(
+        cli,
+        "verify_profiles",
+        lambda **kwargs: {"ok": False, "error": "enriched data missing"},
+    )
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+        verify=True,
+    )
+
+    assert exit_code == cli.EXIT_OK
+    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    verification = analysis["sources"]["verification"]
+    assert verification["status"] == "error"
+    assert verification["detail"] == "enriched data missing"
+    assert any("did not run" in warning for warning in analysis["warnings"])
+    capsys.readouterr()
+
+
 def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)

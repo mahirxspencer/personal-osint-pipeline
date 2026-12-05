@@ -99,7 +99,9 @@ def _source_status(entry: dict[str, Any]) -> dict[str, str]:
 
 
 def analyze(
-    output_dir: str | Path = "output", use_breach_api: bool = False
+    output_dir: str | Path = "output",
+    use_breach_api: bool = False,
+    verification_error: str | None = None,
 ) -> dict[str, Any] | None:
     print("[+] Analyzing identity exposure...")
 
@@ -142,6 +144,12 @@ def analyze(
                 f"{_as_int(verification.get('unconfirmed'))} unconfirmed"
             ),
         }
+    elif verification_error:
+        sources["verification"] = {"status": "error", "detail": verification_error}
+        warnings.append(
+            "Profile verification was requested but did not run, so claimed "
+            "profiles stay unverified."
+        )
     else:
         sources["verification"] = {
             "status": "skipped",
