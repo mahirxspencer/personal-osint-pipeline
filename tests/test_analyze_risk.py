@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,20 @@ def test_scoring_boundaries(
     assert result["risk_score"] == expected_score
     assert result["flag"] == expected_flag
     assert result["assessment_complete"] is True
+
+
+def test_analysis_records_a_utc_generation_timestamp(tmp_path: Path) -> None:
+    _seed(tmp_path)
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    generated_at = result["generated_at"]
+    assert isinstance(generated_at, str)
+    assert generated_at.endswith("Z")
+    stamped = datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
+    assert stamped.tzinfo == UTC
+    assert abs(datetime.now(UTC) - stamped) < timedelta(minutes=5)
 
 
 def test_breach_findings_add_two_points(tmp_path: Path, monkeypatch) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,11 @@ SCHEMA_VERSION = 1
 REUSE_THRESHOLD = 5
 HIGH_RISK_SCORE = 3
 INCOMPLETE_FLAG = "Incomplete - not assessed"
+
+
+def _utc_timestamp() -> str:
+    """ISO-8601 UTC timestamp, so repeated runs of one subject can be ordered."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _as_int(value: Any, default: int = 0) -> int:
@@ -210,6 +216,7 @@ def analyze(
 
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
+        "generated_at": _utc_timestamp(),
         "username": username,
         "email": email,
         "platforms_found": platform_count,
