@@ -64,6 +64,14 @@ def run_pipeline(
     verify: bool = False,
 ) -> int:
     """Run all four stages and return a process exit code."""
+    problems = validate_inputs(name, username, email)
+    if problems:
+        # Checked here too, so the function the console script delegates to
+        # cannot write a run for a subject that would fail validation.
+        for problem in problems:
+            print(f"[!] {problem}", file=sys.stderr)
+        return EXIT_USAGE
+
     output_path = Path(output_dir)
     if not str(output_dir).strip():
         # Path("") is ".", so an empty value would write the whole run into the
@@ -122,11 +130,19 @@ def run_pipeline(
     verification_error: str | None = None
     if verify:
         print("\n[+] Verifying claimed profiles")
-        verification = verify_profiles(username=username, output_dir=output_path)
-        if not verification.get("ok"):
-            verification_error = str(
-                verification.get("error") or "verification did not run"
-            )
+        try:
+            verification = verify_profiles(username=username, output_dir=output_path)
+        except OSError as exc:
+            # Verification is optional: a directory that cannot hold the result
+            # should still leave a report that says claims were not re-checked.
+            verification_error = f"could not save the verification: {exc}"
+            print(f"[!] Verification could not be saved: {exc}", file=sys.stderr)
+        else:
+            if not verification.get("ok"):
+                verification_error = str(
+                    verification.get("error") or "verification did not run"
+                )
+        if verification_error:
             print(
                 "[!] Continuing without verification; claims keep their "
                 "Sherlock status.",
@@ -134,11 +150,15 @@ def run_pipeline(
             )
 
     print("\n[3/4] Analyzing risk")
-    analysis = analyze(
-        output_dir=output_path,
-        use_breach_api=use_breach_api,
-        verification_error=verification_error,
-    )
+    try:
+        analysis = analyze(
+            output_dir=output_path,
+            use_breach_api=use_breach_api,
+            verification_error=verification_error,
+        )
+    except OSError as exc:
+        print(f"[!] Risk analysis failed: {exc}", file=sys.stderr)
+        return EXIT_FAILED
     if analysis is None:
         print(
             "[!] Risk analysis failed; no report was generated.",
@@ -163,7 +183,11 @@ def run_pipeline(
             return EXIT_FAILED
 
     print("\n[4/4] Generating report")
-    report = generate_report(output_dir=output_path)
+    try:
+        report = generate_report(output_dir=output_path)
+    except OSError as exc:
+        print(f"[!] Report generation failed: {exc}", file=sys.stderr)
+        return EXIT_FAILED
     if report is None:
         print("[!] Report generation failed.", file=sys.stderr)
         return EXIT_FAILED
@@ -221,12 +245,6 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
-    errors = validate_inputs(args.name, args.username, args.email)
-    if errors:
-        for error in errors:
-            print(f"[!] {error}", file=sys.stderr)
-        return EXIT_USAGE
-
     for flag, value in (
         ("--compare-baseline", args.compare_baseline),
         ("--history-dir", args.history_dir),

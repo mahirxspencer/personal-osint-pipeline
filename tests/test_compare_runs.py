@@ -28,11 +28,12 @@ def _seed(
     flag: str = "Moderate Risk",
     found: int | None = None,
     generated_at: str | None = None,
+    username: str = "janedoe",
 ) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     data = {
         "schema_version": 1,
-        "username": "janedoe",
+        "username": username,
         "risk_score": score,
         "flag": flag,
         "platforms_found": len(platforms) if found is None else found,
@@ -168,3 +169,33 @@ def test_missing_baseline_raises_a_named_error(tmp_path: Path) -> None:
 
     with pytest.raises(BaselineError, match="could not read"):
         compare_runs(tmp_path / "absent", tmp_path / "current")
+
+
+def test_baseline_for_another_subject_is_refused(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(
+        baseline,
+        [_platform("GitHub", "https://github.com/johndoe")],
+        username="johndoe",
+    )
+    _seed(current, [_platform("GitHub", "https://github.com/janedoe")])
+
+    with pytest.raises(BaselineError, match="is a run for username"):
+        compare_runs(baseline, current)
+
+    assert not (current / "run_diff.json").exists()
+
+
+def test_baseline_without_a_username_is_still_comparable(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [_platform("GitHub", "https://github.com/u")])
+    saved = json.loads((baseline / "analysis_result.json").read_text(encoding="utf-8"))
+    saved.pop("username")
+    (baseline / "analysis_result.json").write_text(json.dumps(saved), encoding="utf-8")
+    _seed(current, [_platform("GitHub", "https://github.com/u")])
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["unchanged"] == 1

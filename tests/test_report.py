@@ -36,7 +36,11 @@ def _seed(output_dir: Path, **overrides: object) -> None:
     )
 
 
-def _seed_diff(output_dir: Path, generated_at: str | None) -> None:
+def _seed_diff(
+    output_dir: Path,
+    generated_at: str | None,
+    changed: list[dict[str, object]] | None = None,
+) -> None:
     payload: dict[str, object] = {
         "schema_version": 1,
         "baseline_risk_score": 1,
@@ -57,7 +61,7 @@ def _seed_diff(output_dir: Path, generated_at: str | None) -> None:
             }
         ],
         "newly_verified": [],
-        "changed": [],
+        "changed": changed or [],
         "unchanged": 0,
     }
     if generated_at is not None:
@@ -356,6 +360,30 @@ def test_non_http_profile_urls_are_not_rendered_as_links(tmp_path: Path) -> None
     assert 'href="java' not in html.lower()
     # The addresses are still shown so an analyst can see what was rejected.
     assert "javascript:alert(1)" in html
+
+
+def test_http_status_change_is_listed_in_the_report(tmp_path: Path) -> None:
+    _seed(tmp_path, generated_at="2026-12-05T10:00:00Z")
+    _seed_diff(
+        tmp_path,
+        "2026-12-05T10:00:00Z",
+        changed=[
+            {
+                "name": "Site",
+                "url": "https://example.example/u",
+                "status": "verified",
+                "http_status": 204,
+                "previous_http_status": 200,
+            }
+        ],
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "HTTP changed: Site" in html
+    assert "200 &rarr; 204" in html
 
 
 def test_profile_url_fallback_list_is_sanitised(tmp_path: Path) -> None:

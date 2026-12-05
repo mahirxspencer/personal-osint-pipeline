@@ -35,7 +35,12 @@ def lookup_phone(phone_number: str, api_key: str | None = None) -> dict[str, Any
         return {"error": f"HTTP {response.status_code}"}
 
     data = cast(dict[str, Any], response.json())
-    # Veriphone reports validity as a boolean and success as a status string.
-    valid = data.get("phone_valid") is True or str(data.get("status")).lower() == "success"
-    print("[+] Valid phone number" if valid else "[!] Invalid phone number")
+    # status "success" only means a verification happened (and was charged): an
+    # invalid number also returns it, with phone_valid false and a reason.
+    if data.get("phone_valid") is True:
+        print("[+] Valid phone number")
+    else:
+        reason = data.get("reason")
+        suffix = f" ({reason})" if reason else ""
+        print(f"[!] Invalid phone number{suffix}")
     return data

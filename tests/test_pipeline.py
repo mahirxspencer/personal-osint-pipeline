@@ -412,6 +412,101 @@ def test_empty_output_dir_is_rejected_before_any_write(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_run_pipeline_rejects_an_invalid_subject_before_any_write(
+    tmp_path: Path, capsys
+) -> None:
+    # Direct callers get the same contract as the console script: no artifacts
+    # for a subject that failed validation.
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="bad name",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path / "run"),
+    )
+
+    assert exit_code == cli.EXIT_USAGE
+    assert "--username" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()
+
+
+def test_a_failed_analysis_write_is_reported_not_raised(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    import modules.analyze_risk as analyze_module
+
+    def no_space(*args: object, **kwargs: object) -> None:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(analyze_module, "write_json_atomic", no_space)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    err = capsys.readouterr().err
+    assert "Risk analysis failed" in err
+    assert "no space left on device" in err
+
+
+def test_a_failed_report_write_is_reported_not_raised(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    import modules.report as report_module
+
+    def no_space(*args: object, **kwargs: object) -> None:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(report_module, "write_text_atomic", no_space)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    err = capsys.readouterr().err
+    assert "Report generation failed" in err
+    assert "no space left on device" in err
+
+
+def test_verification_that_cannot_be_saved_keeps_the_run_going(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+
+    def no_space(**kwargs: object) -> None:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(cli, "verify_profiles", no_space)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path),
+        verify=True,
+    )
+
+    assert exit_code == cli.EXIT_OK
+    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    verification = analysis["sources"]["verification"]
+    assert verification["status"] == "error"
+    assert "could not save the verification" in verification["detail"]
+    assert any("did not run" in warning for warning in analysis["warnings"])
+    assert "Verification could not be saved" in capsys.readouterr().err
+
+
 def test_main_loads_dotenv_before_anything_else(monkeypatch, capsys) -> None:
     called: list[bool] = []
     monkeypatch.setattr(cli, "load_dotenv", lambda: called.append(True))

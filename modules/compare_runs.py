@@ -55,6 +55,11 @@ def _score(analysis: dict[str, Any]) -> int | None:
     return value if isinstance(value, int) else None
 
 
+def _subject(analysis: dict[str, Any]) -> str:
+    """Return the username an analysis was written for, or "" when it has none."""
+    return str(analysis.get("username") or "").strip()
+
+
 def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
     before = _index(baseline)
     after = _index(current)
@@ -221,7 +226,15 @@ def compare_runs(
     except (OSError, ValueError) as exc:
         raise BaselineError(f"could not read {baseline_path}: {exc}") from exc
 
-    diff = _compare(baseline, read_json(current_path))
+    current = read_json(current_path)
+    before, after = _subject(baseline), _subject(current)
+    if before and after and before != after:
+        # A baseline for someone else would be reported as this subject's gains
+        # and losses, which is worse than refusing the comparison.
+        raise BaselineError(
+            f"{baseline_path} is a run for username {before!r}, not {after!r}"
+        )
+    diff = _compare(baseline, current)
     write_json_atomic(Path(output_dir) / DIFF_FILE, diff)
     for line in summarise(diff):
         print(line if line.startswith("  ") else f"[+] {line}")

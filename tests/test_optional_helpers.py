@@ -66,3 +66,17 @@ def test_email_finder_without_a_key_returns_an_error(monkeypatch) -> None:
     assert finder.find_email_with_hunter("Jane", "Doe", domain="example.com") == {
         "error": "Missing HUNTER_API_KEY"
     }
+
+
+def test_phone_lookup_does_not_report_an_invalid_number_as_valid(
+    monkeypatch, capsys
+) -> None:
+    # Veriphone answers "success" for an invalid number too; phone_valid is the
+    # verdict.
+    payload = {"status": "success", "phone_valid": False, "reason": "invalid_length"}
+    monkeypatch.setattr(veriphone, "requests", _stub(veriphone, _Response(200, payload)))
+
+    assert veriphone.lookup_phone("+1555", api_key="k") == payload
+    out = capsys.readouterr().out
+    assert "Invalid phone number (invalid_length)" in out
+    assert "Valid phone number" not in out

@@ -197,7 +197,8 @@
             <strong>New unconfirmed:</strong> {{ unconfirmed_new|length }},
             <strong>Gone:</strong> {{ run_diff.removed|length }},
             <strong>Newly blocked:</strong> {{ run_diff.newly_blocked|length }},
-            <strong>Re-verified:</strong> {{ run_diff.newly_verified|length }}</p>
+            <strong>Re-verified:</strong> {{ run_diff.newly_verified|length }},
+            <strong>HTTP changed:</strong> {{ run_diff.changed|length }}</p>
         {% if run_diff.added %}
         <ul>
             {% for item in run_diff.added %}
@@ -226,6 +227,13 @@
             <li>Blocked: {{ item.name }} — {{ item.url }}
                 (was {{ item.previous_status }}, now {{ item.status }} at HTTP
                 {{ item.http_status if item.http_status is not none else "n/a" }})</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if run_diff.changed %}
+        <ul>
+            {% for item in run_diff.changed %}
+            <li>HTTP changed: {{ item.name }} — {{ item.url }} ({{ item.previous_http_status if item.previous_http_status is not none else "n/a" }} &rarr; {{ item.http_status if item.http_status is not none else "n/a" }})</li>
             {% endfor %}
         </ul>
         {% endif %}
