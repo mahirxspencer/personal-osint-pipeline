@@ -197,6 +197,9 @@ Generated files are written to `output/` by default:
 - `report_<username>.html`
 - `report_<username>.pdf` when wkhtmltopdf is installed and working
 
+The analysis JSON records `generated_at`, an ISO-8601 UTC timestamp, so repeated
+runs of the same subject can be ordered from their own contents.
+
 The report intentionally summarizes breach exposure only. It does not store or display leaked passwords.
 
 ## Recommended workflow

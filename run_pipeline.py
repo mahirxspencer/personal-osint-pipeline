@@ -6,6 +6,7 @@ Use only for authorized security assessments, education, and personal exposure r
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -43,6 +44,14 @@ def validate_inputs(name: str, username: str, email: str) -> list[str]:
     return errors
 
 
+def _same_directory(first: Path, second: Path) -> bool:
+    """True when both paths name the same directory, whether or not it exists."""
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return first.resolve() == second.resolve()
+
+
 def run_pipeline(
     name: str,
     username: str,
@@ -60,7 +69,7 @@ def run_pipeline(
         print(f"[!] Cannot use output directory {output_path}: {exc}", file=sys.stderr)
         return EXIT_FAILED
 
-    if baseline_dir and Path(baseline_dir).resolve() == output_path.resolve():
+    if baseline_dir and _same_directory(Path(baseline_dir), output_path):
         print(
             "[!] --compare-baseline must point at an earlier run, not at "
             "--output-dir: the analysis is written before the comparison, so "

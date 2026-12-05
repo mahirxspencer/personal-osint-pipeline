@@ -15,11 +15,6 @@ HIGH_RISK_SCORE = 3
 INCOMPLETE_FLAG = "Incomplete - not assessed"
 
 
-def _utc_timestamp() -> str:
-    """ISO-8601 UTC timestamp, so repeated runs of one subject can be ordered."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _as_int(value: Any, default: int = 0) -> int:
     try:
         return int(value)
@@ -216,7 +211,7 @@ def analyze(
 
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "generated_at": _utc_timestamp(),
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "username": username,
         "email": email,
         "platforms_found": platform_count,

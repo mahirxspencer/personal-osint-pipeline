@@ -180,6 +180,10 @@ def test_verify_flag_records_confirmation_in_the_analysis(
 def test_baseline_that_is_the_output_directory_is_rejected(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
+    # Stubbed only so a regression fails offline and fast instead of running a
+    # real Sherlock scan before it notices the guard is gone.
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
     monkeypatch.chdir(tmp_path)
 
     exit_code = cli.run_pipeline(
