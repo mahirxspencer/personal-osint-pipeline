@@ -208,6 +208,28 @@ def load_diff_for_report(
     return diff
 
 
+def load_baseline(baseline_dir: str | Path, username: str) -> dict[str, Any]:
+    """Read the baseline run, refusing one written for another subject.
+
+    run_pipeline calls this before the scan so a wrong --compare-baseline fails
+    without writing anything, and compare_runs calls it to build the diff.
+    """
+    baseline_path = Path(baseline_dir) / ANALYSIS_FILE
+    try:
+        baseline = read_json(baseline_path)
+    except (OSError, ValueError) as exc:
+        raise BaselineError(f"could not read {baseline_path}: {exc}") from exc
+    saved = str(baseline.get("username") or "").strip()
+    current = str(username).strip()
+    if saved and current and subject_key(saved) != subject_key(current):
+        # A baseline for someone else would be reported as this subject's gains
+        # and losses, which is worse than refusing the comparison.
+        raise BaselineError(
+            f"{baseline_path} is a run for username {saved!r}, not {current!r}"
+        )
+    return baseline
+
+
 def compare_runs(
     baseline_dir: str | Path, output_dir: str | Path = "output"
 ) -> dict[str, Any]:
@@ -216,20 +238,8 @@ def compare_runs(
     current_path = Path(output_dir) / ANALYSIS_FILE
     print(f"[+] Comparing this run against baseline: {baseline_path}")
 
-    try:
-        baseline = read_json(baseline_path)
-    except (OSError, ValueError) as exc:
-        raise BaselineError(f"could not read {baseline_path}: {exc}") from exc
-
     current = read_json(current_path)
-    before = str(baseline.get("username") or "").strip()
-    after = str(current.get("username") or "").strip()
-    if before and after and subject_key(before) != subject_key(after):
-        # A baseline for someone else would be reported as this subject's gains
-        # and losses, which is worse than refusing the comparison.
-        raise BaselineError(
-            f"{baseline_path} is a run for username {before!r}, not {after!r}"
-        )
+    baseline = load_baseline(baseline_dir, str(current.get("username") or ""))
     diff = _compare(baseline, current)
     write_json_atomic(Path(output_dir) / DIFF_FILE, diff)
     for line in summarise(diff):

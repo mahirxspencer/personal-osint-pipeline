@@ -380,9 +380,11 @@ def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) 
     assert "Baseline comparison failed" in capsys.readouterr().err
 
 
-def test_baseline_for_another_subject_fails_the_run_before_the_report(
+def test_baseline_for_another_subject_is_refused_before_any_write(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
+    # Stubbed so a regression fails offline and fast instead of spending a real
+    # scan before it reaches the comparison.
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)
     baseline = tmp_path / "baseline"
@@ -403,8 +405,7 @@ def test_baseline_for_another_subject_fails_the_run_before_the_report(
 
     assert exit_code == cli.EXIT_FAILED
     assert "is a run for username" in capsys.readouterr().err
-    assert not (current / "run_diff.json").exists()
-    assert not (current / "report_janedoe.html").exists()
+    assert not current.exists()
 
 
 def test_empty_directory_flags_are_rejected(tmp_path: Path, monkeypatch, capsys) -> None:

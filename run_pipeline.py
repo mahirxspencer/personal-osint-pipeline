@@ -14,7 +14,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from modules.analyze_risk import analyze
-from modules.compare_runs import BaselineError, compare_runs
+from modules.compare_runs import BaselineError, compare_runs, load_baseline
 from modules.enrich_social import enrich_social
 from modules.enumerate_identity import enumerate_identity
 from modules.history import HistoryError, record_history
@@ -104,6 +104,15 @@ def run_pipeline(
             file=sys.stderr,
         )
         return EXIT_USAGE
+
+    if baseline_dir:
+        try:
+            # Read before the scan so a wrong baseline costs no Sherlock run and
+            # leaves the output directory untouched.
+            load_baseline(baseline_dir, username)
+        except BaselineError as exc:
+            print(f"[!] Baseline comparison failed: {exc}", file=sys.stderr)
+            return EXIT_FAILED
 
     try:
         output_path.mkdir(parents=True, exist_ok=True)

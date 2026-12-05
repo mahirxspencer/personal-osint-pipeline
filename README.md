@@ -117,9 +117,9 @@ python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@e
 The comparison writes `run_diff.json` and adds a "Changes Since Baseline" section
 to the report: profiles gained or lost, claims that stopped being confirmed, HTTP
 status changes, and the movement in the risk score. A baseline that cannot be
-read, or that was written for a different username, fails the run with exit
-code `1`, so another subject's profiles are never reported as this run's gains
-and losses. Pointing `--compare-baseline` at the same directory as
+read, or that was written for a different username, is refused before the scan
+starts with exit code `1`, so another subject's profiles are never reported as
+this run's gains and losses. Pointing `--compare-baseline` at the same directory as
 `--output-dir` is rejected with exit code `2`, because the analysis is written
 before the comparison and the run would otherwise be compared with itself.
 A comparison is shown only for the run that wrote it: re-running into the same
@@ -157,8 +157,8 @@ python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@e
 
 Each run writes `history.json` into its own output directory, listing every analysis
 found under `--history-dir` (the directory itself and its immediate subdirectories)
-for the same username, ordered by `generated_at`, with the movement between the first
-and the latest run. The report adds a "Run History" table once there is more than one
+for the same username (matched case-insensitively), ordered by `generated_at`, with
+the movement between the first and the latest run. The report adds a "Run History" table once there is more than one
 run, so a monthly scan shows whether exposure is growing or being cleaned up.
 Runs without a `generated_at` (written before the field existed) are listed first
 as undated rather than dropped.
