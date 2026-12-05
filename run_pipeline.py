@@ -45,7 +45,7 @@ def validate_inputs(name: str, username: str, email: str) -> list[str]:
 
 
 def _same_directory(first: Path, second: Path) -> bool:
-    """True when both paths name the same directory, whether or not it exists."""
+    """True when both paths name the same filesystem object, existing or not."""
     try:
         return os.path.samefile(first, second)
     except OSError:
@@ -63,6 +63,15 @@ def run_pipeline(
 ) -> int:
     """Run all four stages and return a process exit code."""
     output_path = Path(output_dir)
+    if output_path.exists() and not output_path.is_dir():
+        # Named here rather than by the mkdir below, so a path that is a file is
+        # blamed on --output-dir and not on --compare-baseline.
+        print(
+            f"[!] Cannot use output directory {output_path}: not a directory",
+            file=sys.stderr,
+        )
+        return EXIT_FAILED
+
     if baseline_dir and _same_directory(Path(baseline_dir), output_path):
         print(
             "[!] --compare-baseline must point at an earlier run, not at "

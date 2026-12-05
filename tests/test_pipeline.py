@@ -67,6 +67,7 @@ def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -
     assert analysis["assessment_complete"] is True
     assert analysis["platforms_found"] == 1
     assert analysis["sources"]["sherlock"]["status"] == "ok"
+    assert "generated_at" in analysis
     assert not list(tmp_path.glob("*.tmp"))
     capsys.readouterr()
 
@@ -198,6 +199,26 @@ def test_baseline_that_is_the_output_directory_is_rejected(
     assert "--compare-baseline" in capsys.readouterr().err
     # Rejected before anything is created: no directory, no analysis, no diff.
     assert not (tmp_path / "run").exists()
+
+
+def test_output_path_that_is_a_file_is_reported_before_the_baseline(
+    tmp_path: Path, capsys
+) -> None:
+    marker = tmp_path / "not-a-directory"
+    marker.write_text("x", encoding="utf-8")
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(marker),
+        baseline_dir=str(marker),
+    )
+
+    err = capsys.readouterr().err
+    assert exit_code == cli.EXIT_FAILED
+    assert "not a directory" in err
+    assert "--compare-baseline" not in err
 
 
 def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
