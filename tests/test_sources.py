@@ -94,6 +94,16 @@ def test_breach_list_payload(requests_mock) -> None:
     assert result["breach_count"] == 1
 
 
+def test_breach_200_with_success_false_is_a_failed_check(requests_mock) -> None:
+    requests_mock.get(BREACH_URL, json={"success": False, "message": "Invalid API key"})
+
+    result = check_breachdirectory("a@b.com", "key")
+
+    assert result["checked"] is True
+    assert result["found"] is False
+    assert result["error"] == "Invalid API key"
+
+
 def test_breach_403_is_reported(requests_mock) -> None:
     requests_mock.get(BREACH_URL, status_code=403, json={"message": "nope"})
 

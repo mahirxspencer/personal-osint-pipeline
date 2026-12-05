@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from modules.util import read_json, write_json_atomic
+from modules.util import read_json, subject_key, write_json_atomic
 
 SCHEMA_VERSION = 1
 ANALYSIS_FILE = "analysis_result.json"
@@ -219,8 +219,9 @@ def record_history(
         raise HistoryError(f"could not read the current run: {exc}") from exc
 
     username = str(current.get("username") or "")
+    key = subject_key(username)
     found = collect_runs(history_dir)
-    runs = [run for run in found if run["username"] == username]
+    runs = [run for run in found if subject_key(str(run["username"])) == key]
     if found and not runs:
         # The likely mistake is pointing at a parent folder that holds several
         # subjects: the series would stay a single run forever, so say so.

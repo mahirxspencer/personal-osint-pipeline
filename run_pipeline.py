@@ -66,8 +66,8 @@ def run_pipeline(
     """Run all four stages and return a process exit code."""
     problems = validate_inputs(name, username, email)
     if problems:
-        # Checked here too, so the function the console script delegates to
-        # cannot write a run for a subject that would fail validation.
+        # Checked before anything is written, so a direct call has the same
+        # contract as the console script.
         for problem in problems:
             print(f"[!] {problem}", file=sys.stderr)
         return EXIT_USAGE

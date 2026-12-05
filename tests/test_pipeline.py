@@ -43,6 +43,10 @@ def _patch_sherlock(monkeypatch) -> None:
     monkeypatch.setattr(enrich.subprocess, "run", run)
 
 
+def _raise_no_space(*args: object, **kwargs: object) -> None:
+    raise OSError("no space left on device")
+
+
 def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -> None:
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)
@@ -376,6 +380,33 @@ def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) 
     assert "Baseline comparison failed" in capsys.readouterr().err
 
 
+def test_baseline_for_another_subject_fails_the_run_before_the_report(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    baseline.mkdir()
+    (baseline / "analysis_result.json").write_text(
+        json.dumps({"schema_version": 1, "username": "johndoe", "platforms": []}),
+        encoding="utf-8",
+    )
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(current),
+        baseline_dir=str(baseline),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "is a run for username" in capsys.readouterr().err
+    assert not (current / "run_diff.json").exists()
+    assert not (current / "report_janedoe.html").exists()
+
+
 def test_empty_directory_flags_are_rejected(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.chdir(tmp_path)
     for flag in ("--compare-baseline", "--history-dir", "--output-dir"):
@@ -436,10 +467,7 @@ def test_a_failed_analysis_write_is_reported_not_raised(
     _patch_sherlock(monkeypatch)
     import modules.analyze_risk as analyze_module
 
-    def no_space(*args: object, **kwargs: object) -> None:
-        raise OSError("no space left on device")
-
-    monkeypatch.setattr(analyze_module, "write_json_atomic", no_space)
+    monkeypatch.setattr(analyze_module, "write_json_atomic", _raise_no_space)
 
     exit_code = cli.run_pipeline(
         name="Jane Doe",
@@ -461,10 +489,7 @@ def test_a_failed_report_write_is_reported_not_raised(
     _patch_sherlock(monkeypatch)
     import modules.report as report_module
 
-    def no_space(*args: object, **kwargs: object) -> None:
-        raise OSError("no space left on device")
-
-    monkeypatch.setattr(report_module, "write_text_atomic", no_space)
+    monkeypatch.setattr(report_module, "write_text_atomic", _raise_no_space)
 
     exit_code = cli.run_pipeline(
         name="Jane Doe",
@@ -485,10 +510,7 @@ def test_verification_that_cannot_be_saved_keeps_the_run_going(
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)
 
-    def no_space(**kwargs: object) -> None:
-        raise OSError("no space left on device")
-
-    monkeypatch.setattr(cli, "verify_profiles", no_space)
+    monkeypatch.setattr(cli, "verify_profiles", _raise_no_space)
 
     exit_code = cli.run_pipeline(
         name="Jane Doe",

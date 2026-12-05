@@ -30,6 +30,14 @@ def check_breachdirectory(email: str, api_key: str | None = None) -> dict[str, A
         )
         if response.status_code == 200:
             data = response.json()
+            if isinstance(data, dict) and data.get("success") is False:
+                # An error body can arrive with HTTP 200; reading it as "no
+                # breaches" would understate exposure without a warning.
+                message = str(
+                    data.get("message") or "BreachDirectory reported an error"
+                )
+                print(f"[!] BreachDirectory error: {message}")
+                return {"checked": True, "found": False, "error": message}
 
             # Defend against varying API response structures (dict vs list)
             if isinstance(data, dict):

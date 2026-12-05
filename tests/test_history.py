@@ -141,6 +141,17 @@ def test_other_subjects_are_left_out_of_the_series(tmp_path: Path) -> None:
     assert history["count"] == 1
 
 
+def test_series_matches_the_subject_case_insensitively(tmp_path: Path) -> None:
+    root = tmp_path / "reports"
+    current = tmp_path / "mine"
+    _write(root / "2026-12-05", username="JaneDoe", generated_at="2026-12-05T10:00:00Z")
+    _write(current, username="janedoe", generated_at="2026-12-12T10:00:00Z")
+
+    history = record_history(root, current)
+
+    assert history["count"] == 2
+
+
 def test_load_for_report_returns_the_series_for_this_run(tmp_path: Path) -> None:
     _write(tmp_path / "2026-12-05", generated_at="2026-12-05T10:00:00Z", score=1)
     _write(tmp_path, generated_at="2026-12-12T10:00:00Z", score=4)

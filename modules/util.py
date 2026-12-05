@@ -36,6 +36,16 @@ def safe_slug(
     return slug
 
 
+def subject_key(value: str) -> str:
+    """Return the identity key for a username: trimmed and case-folded.
+
+    Usernames are case-insensitive on the platforms this pipeline scans, so
+    ``JaneDoe`` and ``janedoe`` are one subject when comparing runs or building
+    a history series.
+    """
+    return value.strip().casefold()
+
+
 def write_text_atomic(path: str | Path, text: str) -> Path:
     """Write text to ``path`` atomically so readers never see a partial file."""
     target = Path(path)

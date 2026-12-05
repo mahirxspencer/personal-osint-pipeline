@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from modules.util import read_json, write_json_atomic
+from modules.util import read_json, subject_key, write_json_atomic
 
 SCHEMA_VERSION = 1
 ANALYSIS_FILE = "analysis_result.json"
@@ -53,11 +53,6 @@ def _index(analysis: dict[str, Any]) -> dict[str, dict[str, Any]]:
 def _score(analysis: dict[str, Any]) -> int | None:
     value = analysis.get("risk_score")
     return value if isinstance(value, int) else None
-
-
-def _subject(analysis: dict[str, Any]) -> str:
-    """Return the username an analysis was written for, or "" when it has none."""
-    return str(analysis.get("username") or "").strip()
 
 
 def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
@@ -227,8 +222,9 @@ def compare_runs(
         raise BaselineError(f"could not read {baseline_path}: {exc}") from exc
 
     current = read_json(current_path)
-    before, after = _subject(baseline), _subject(current)
-    if before and after and before != after:
+    before = str(baseline.get("username") or "").strip()
+    after = str(current.get("username") or "").strip()
+    if before and after and subject_key(before) != subject_key(after):
         # A baseline for someone else would be reported as this subject's gains
         # and losses, which is worse than refusing the comparison.
         raise BaselineError(

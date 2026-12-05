@@ -187,6 +187,21 @@ def test_baseline_for_another_subject_is_refused(tmp_path: Path) -> None:
     assert not (current / "run_diff.json").exists()
 
 
+def test_baseline_in_another_case_is_the_same_subject(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(
+        baseline,
+        [_platform("GitHub", "https://github.com/janedoe")],
+        username="JaneDoe",
+    )
+    _seed(current, [_platform("GitHub", "https://github.com/janedoe")])
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["unchanged"] == 1
+
+
 def test_baseline_without_a_username_is_still_comparable(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
