@@ -177,6 +177,25 @@ def test_verify_flag_records_confirmation_in_the_analysis(
     capsys.readouterr()
 
 
+def test_baseline_that_is_the_output_directory_is_rejected(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir="run",
+        baseline_dir=str(tmp_path / "run"),
+    )
+
+    assert exit_code == cli.EXIT_USAGE
+    assert "--compare-baseline" in capsys.readouterr().err
+    # Rejected before any stage runs, so no analysis was written or compared.
+    assert not (tmp_path / "run" / "analysis_result.json").exists()
+
+
 def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)

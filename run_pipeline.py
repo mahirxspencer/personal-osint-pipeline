@@ -60,6 +60,15 @@ def run_pipeline(
         print(f"[!] Cannot use output directory {output_path}: {exc}", file=sys.stderr)
         return EXIT_FAILED
 
+    if baseline_dir and Path(baseline_dir).resolve() == output_path.resolve():
+        print(
+            "[!] --compare-baseline must point at an earlier run, not at "
+            "--output-dir: the analysis is written before the comparison, so "
+            "the run would be compared with itself.",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
     print("\n[1/4] Enumerating identity")
     try:
         enumerate_identity(

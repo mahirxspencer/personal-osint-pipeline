@@ -116,7 +116,9 @@ python run_pipeline.py --name "Jane Doe" --username janedoe123 --email janedoe@e
 The comparison writes `run_diff.json` and adds a "Changes Since Baseline" section
 to the report: profiles gained or lost, claims that stopped being confirmed, and
 the movement in the risk score. A baseline that cannot be read fails the run with
-exit code `1`.
+exit code `1`. Pointing `--compare-baseline` at the same directory as
+`--output-dir` is rejected with exit code `2`, because the analysis is written
+before the comparison and the run would otherwise be compared with itself.
 
 Re-check every claimed profile against the live page:
 
@@ -139,7 +141,7 @@ per claimed profile.
 | ---- | ------- |
 | `0` | Pipeline completed and a report was written |
 | `1` | A stage failed (bad output directory, missing analysis input, report error) |
-| `2` | Invalid arguments (empty name, malformed username or email) |
+| `2` | Invalid arguments (empty name, malformed username or email, baseline equal to the output directory) |
 
 An incomplete assessment (for example Sherlock is not installed) exits `0` but
 reports `Incomplete - not assessed` instead of a risk verdict.
