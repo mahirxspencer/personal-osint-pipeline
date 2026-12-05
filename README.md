@@ -238,4 +238,4 @@ The report intentionally summarizes breach exposure only. It does not store or d
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/mahirxspencer/personal-osint-pipeline/blob/main/LICENSE).
