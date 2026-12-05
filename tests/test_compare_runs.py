@@ -97,6 +97,39 @@ def test_baseline_with_the_same_timestamp_is_compared(tmp_path: Path) -> None:
     assert diff["score_delta"] == 0
 
 
+def test_offset_baseline_that_is_earlier_in_utc_is_compared(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    # 10:00+05:00 is 05:00Z, earlier than the current run's 09:00Z.
+    _seed(baseline, [], generated_at="2026-12-05T10:00:00+05:00")
+    _seed(current, [], generated_at="2026-12-05T09:00:00Z")
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["score_delta"] == 0
+
+
+def test_fractional_second_baseline_is_checked_by_instant(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [], generated_at="2026-12-05T10:00:00.500Z")
+    _seed(current, [], generated_at="2026-12-05T10:00:00Z")
+
+    with pytest.raises(BaselineError, match="is dated after this run"):
+        compare_runs(baseline, current)
+
+
+def test_unparsable_baseline_stamp_is_treated_as_undated(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [], generated_at="not-a-date")
+    _seed(current, [], generated_at="2026-12-05T10:00:00Z")
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["baseline_generated_at"] == "not-a-date"
+
+
 def test_newly_blocked_claim_is_not_reported_as_removal(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"

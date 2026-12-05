@@ -8,6 +8,7 @@ in the risk score.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -75,17 +76,22 @@ def _username(analysis: dict[str, Any]) -> str | None:
     return value or None
 
 
+def _stamp(value: Any) -> datetime | None:
+    """Parse a generated_at stamp, treating a naive value as UTC."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
+
+
 def _dated_after(baseline: dict[str, Any], current: dict[str, Any]) -> bool:
-    """True when both runs are dated and the baseline is the later one."""
-    before = baseline.get("generated_at")
-    after = current.get("generated_at")
-    return (
-        isinstance(before, str)
-        and bool(before)
-        and isinstance(after, str)
-        and bool(after)
-        and before > after
-    )
+    """True when both runs are dated and the baseline is the later instant."""
+    before = _stamp(baseline.get("generated_at"))
+    after = _stamp(current.get("generated_at"))
+    return before is not None and after is not None and before > after
 
 
 def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:

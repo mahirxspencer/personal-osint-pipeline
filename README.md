@@ -122,11 +122,11 @@ shows them, so a comparison can be audited later.
 A baseline that cannot be read, is not a comparable analysis result, or was
 written for a different username, is refused before the scan starts with exit
 code `1`, so another subject's profiles are never reported as this run's gains
-and losses. A baseline dated after this run is refused too, rather than
-reporting a backwards change. Pointing `--compare-baseline` at the same
-directory as `--output-dir`
-is rejected with exit code `2`, because the analysis is written before the
-comparison and the run would otherwise be compared with itself.
+and losses. A baseline dated after this run is refused once the run has a
+timestamp, rather than reporting a backwards change. Pointing
+`--compare-baseline` at the same directory as `--output-dir` is rejected with
+exit code `2`, because the analysis is written before the comparison and the
+run would otherwise be compared with itself.
 A comparison is shown only for the run that wrote it: re-running into the same
 directory without `--compare-baseline` leaves the old `run_diff.json` in place
 and out of the report, rather than presenting it as new.
