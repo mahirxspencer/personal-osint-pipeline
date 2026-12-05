@@ -63,12 +63,6 @@ def run_pipeline(
 ) -> int:
     """Run all four stages and return a process exit code."""
     output_path = Path(output_dir)
-    try:
-        output_path.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        print(f"[!] Cannot use output directory {output_path}: {exc}", file=sys.stderr)
-        return EXIT_FAILED
-
     if baseline_dir and _same_directory(Path(baseline_dir), output_path):
         print(
             "[!] --compare-baseline must point at an earlier run, not at "
@@ -77,6 +71,12 @@ def run_pipeline(
             file=sys.stderr,
         )
         return EXIT_USAGE
+
+    try:
+        output_path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"[!] Cannot use output directory {output_path}: {exc}", file=sys.stderr)
+        return EXIT_FAILED
 
     print("\n[1/4] Enumerating identity")
     try:

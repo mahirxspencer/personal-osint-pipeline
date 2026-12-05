@@ -196,8 +196,8 @@ def test_baseline_that_is_the_output_directory_is_rejected(
 
     assert exit_code == cli.EXIT_USAGE
     assert "--compare-baseline" in capsys.readouterr().err
-    # Rejected before any stage runs, so no analysis was written or compared.
-    assert not (tmp_path / "run" / "analysis_result.json").exists()
+    # Rejected before anything is created: no directory, no analysis, no diff.
+    assert not (tmp_path / "run").exists()
 
 
 def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
