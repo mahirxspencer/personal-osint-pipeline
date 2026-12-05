@@ -72,6 +72,22 @@ def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -
     capsys.readouterr()
 
 
+def test_run_pipeline_accepts_a_path_object(tmp_path: Path, monkeypatch, capsys) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=tmp_path,
+    )
+
+    assert exit_code == cli.EXIT_OK
+    assert (tmp_path / "analysis_result.json").exists()
+    capsys.readouterr()
+
+
 def test_pipeline_fails_when_analysis_cannot_run(tmp_path: Path, monkeypatch, capsys) -> None:
     _patch_emailrep(monkeypatch)
     monkeypatch.setattr(cli, "enrich_social", lambda **kwargs: {"ok": False})

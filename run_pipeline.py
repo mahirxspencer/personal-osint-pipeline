@@ -57,7 +57,7 @@ def run_pipeline(
     name: str,
     username: str,
     email: str,
-    output_dir: str = "output",
+    output_dir: str | Path = "output",
     use_breach_api: bool = False,
     baseline_dir: str | None = None,
     history_dir: str | None = None,
@@ -65,7 +65,7 @@ def run_pipeline(
 ) -> int:
     """Run all four stages and return a process exit code."""
     output_path = Path(output_dir)
-    if not output_dir.strip():
+    if not str(output_dir).strip():
         # Path("") is ".", so an empty value would write the whole run into the
         # current directory.
         print("[!] --output-dir needs a directory path", file=sys.stderr)

@@ -130,6 +130,12 @@ def _with_verification(
             "claims keep their Sherlock status."
         )
         return enriched, False
+    if not isinstance(verified.get("verification"), dict):
+        warnings.append(
+            "A verification file in this directory is missing its result and was "
+            "ignored, so claims show their Sherlock status instead."
+        )
+        return enriched, False
     if verified.get("enriched_generated_at") != stamp:
         warnings.append(
             "A verification in this directory does not describe this scan and was "

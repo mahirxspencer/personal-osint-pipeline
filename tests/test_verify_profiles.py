@@ -281,6 +281,30 @@ def test_verification_cannot_rescue_a_failed_scan(tmp_path: Path) -> None:
     assert result["risk_score"] is None
 
 
+def test_verification_without_its_result_block_is_ignored(
+    tmp_path: Path,
+) -> None:
+    _seed_enriched(tmp_path, [_platform("GitHub", "https://github.com/janedoe")])
+    (tmp_path / "verified_janedoe.json").write_text(
+        json.dumps(
+            {
+                "source": "verify",
+                "ok": True,
+                "username": "janedoe",
+                "enriched_generated_at": "2026-12-05T10:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    _seed_enumeration(tmp_path)
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["sources"]["verification"]["status"] == "skipped"
+    assert any("missing its result" in warning for warning in result["warnings"])
+
+
 def test_undated_enrichment_cannot_claim_a_verification(
     tmp_path: Path, monkeypatch
 ) -> None:
