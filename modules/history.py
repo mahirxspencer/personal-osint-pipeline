@@ -8,6 +8,7 @@ writes ``history.json`` so the report can show the series.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -164,7 +165,7 @@ def _is_usable(history: Any, output_path: Path, generated_at: Any) -> bool:
     series = history.get("series")
     if not isinstance(count, int) or count < 1:
         return False
-    if not isinstance(series, list) or not series:
+    if not isinstance(series, list) or not series or count != len(series):
         return False
     if not all(_entry_is_usable(entry) for entry in series):
         return False
@@ -218,7 +219,16 @@ def record_history(
         raise HistoryError(f"could not read the current run: {exc}") from exc
 
     username = str(current.get("username") or "")
-    runs = [run for run in collect_runs(history_dir) if run["username"] == username]
+    found = collect_runs(history_dir)
+    runs = [run for run in found if run["username"] == username]
+    if found and not runs:
+        # The likely mistake is pointing at a parent folder that holds several
+        # subjects: the series would stay a single run forever, so say so.
+        print(
+            f"[!] {len(found)} run(s) under {history_dir} belong to other subjects; "
+            "point --history-dir at this subject's folder to build a series.",
+            file=sys.stderr,
+        )
 
     current_dir = output_path.resolve()
     if not any(Path(run["run_dir"]).resolve() == current_dir for run in runs):

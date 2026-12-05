@@ -332,6 +332,25 @@ def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) 
     assert "Baseline comparison failed" in capsys.readouterr().err
 
 
+def test_empty_directory_flags_are_rejected(capsys) -> None:
+    for flag in ("--compare-baseline", "--history-dir"):
+        exit_code = cli.main(
+            [
+                "--name",
+                "Jane Doe",
+                "--username",
+                "janedoe",
+                "--email",
+                "janedoe@example.com",
+                flag,
+                "",
+            ]
+        )
+
+        assert exit_code == cli.EXIT_USAGE
+        assert flag in capsys.readouterr().err
+
+
 def test_main_loads_dotenv_before_anything_else(monkeypatch, capsys) -> None:
     called: list[bool] = []
     monkeypatch.setattr(cli, "load_dotenv", lambda: called.append(True))

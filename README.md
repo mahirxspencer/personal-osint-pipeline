@@ -156,7 +156,8 @@ as undated rather than dropped.
 
 `--history-dir` must be a different directory from `--output-dir`; pointing both at
 one directory is rejected with exit code `2`, because such a series would only ever
-contain the run being written.
+contain the run being written. The folder itself must already exist; the layout above
+creates it as the parent of `--output-dir`.
 
 `reports/` is gitignored, because these directories hold personal data.
 

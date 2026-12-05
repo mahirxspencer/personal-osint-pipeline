@@ -213,6 +213,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[!] {error}", file=sys.stderr)
         return EXIT_USAGE
 
+    for flag, value in (
+        ("--compare-baseline", args.compare_baseline),
+        ("--history-dir", args.history_dir),
+    ):
+        if value is not None and not value.strip():
+            print(f"[!] {flag} needs a directory path", file=sys.stderr)
+            return EXIT_USAGE
+
     return run_pipeline(
         name=args.name,
         username=args.username,

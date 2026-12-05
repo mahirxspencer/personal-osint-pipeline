@@ -201,6 +201,7 @@ def test_load_for_report_rejects_a_series_it_cannot_format(tmp_path: Path) -> No
         {"count": 1, "score_delta": 0, "platforms_delta": 0, "series": [{**entry, "flag": None}]},
         {"count": 1, "score_delta": "0", "platforms_delta": 0, "series": [entry]},
         {"count": 1, "score_delta": 0, "platforms_delta": 0, "series": []},
+        {"count": 5, "score_delta": 0, "platforms_delta": 0, "series": [entry]},
     ):
         (tmp_path / "history.json").write_text(json.dumps(payload), encoding="utf-8")
         assert load_for_report(tmp_path) is None, payload
@@ -210,6 +211,18 @@ def test_load_for_report_returns_none_without_a_history_file(tmp_path: Path) -> 
     _write(tmp_path)
 
     assert load_for_report(tmp_path) is None
+
+
+def test_foreign_runs_under_the_root_are_named(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "reports"
+    current = tmp_path / "mine"
+    _write(root / "other", username="someoneelse", generated_at="2026-12-05T10:00:00Z")
+    _write(current, generated_at="2026-12-12T10:00:00Z")
+
+    history = record_history(root, current)
+
+    assert history["count"] == 1
+    assert "other subjects" in capsys.readouterr().err
 
 
 def test_missing_history_directory_is_an_error(tmp_path: Path) -> None:
