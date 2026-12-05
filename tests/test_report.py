@@ -36,6 +36,84 @@ def _seed(output_dir: Path, **overrides: object) -> None:
     )
 
 
+def _history_entry(
+    run_dir: Path, generated_at: str | None, score: int = 1, found: int = 3
+) -> dict[str, object]:
+    return {
+        "generated_at": generated_at,
+        "risk_score": score,
+        "flag": "Moderate Risk",
+        "username": "janedoe",
+        "platforms_found": found,
+        "platforms_unconfirmed": 0,
+        "run_dir": str(run_dir),
+    }
+
+
+def _seed_history(output_dir: Path, payload: object) -> None:
+    (output_dir / "history.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_history_section_shows_score_and_profile_movement(tmp_path: Path) -> None:
+    _seed(tmp_path, generated_at="2026-12-12T10:00:00Z")
+    first = _history_entry(
+        tmp_path / "2026-12-05", "2026-12-05T10:00:00Z", score=1, found=3
+    )
+    latest = _history_entry(tmp_path, "2026-12-12T10:00:00Z", score=4, found=6)
+    _seed_history(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "count": 2,
+            "first": first,
+            "latest": latest,
+            "score_delta": 3,
+            "platforms_delta": 3,
+            "series": [first, latest],
+        },
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "Run History (2 runs)" in html
+    assert "Confirmed profiles:" in html
+
+
+def test_malformed_history_is_ignored(tmp_path: Path) -> None:
+    _seed(tmp_path, generated_at="2026-12-12T10:00:00Z")
+    _seed_history(tmp_path, {"count": "2", "series": []})
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert "Run History" not in Path(result).read_text(encoding="utf-8")
+
+
+def test_history_left_by_an_earlier_run_is_ignored(tmp_path: Path) -> None:
+    _seed(tmp_path, generated_at="2026-12-19T10:00:00Z")
+    first = _history_entry(tmp_path / "2026-12-05", "2026-12-05T10:00:00Z", score=1)
+    old = _history_entry(tmp_path, "2026-12-12T10:00:00Z", score=4)
+    _seed_history(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "count": 2,
+            "first": first,
+            "latest": old,
+            "score_delta": 3,
+            "platforms_delta": 0,
+            "series": [first, old],
+        },
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert "Run History" not in Path(result).read_text(encoding="utf-8")
+
+
 def test_report_filename_is_derived_from_a_safe_slug(tmp_path: Path) -> None:
     _seed(tmp_path, username="../../x<y>")
 

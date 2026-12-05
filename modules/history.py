@@ -33,13 +33,8 @@ def _score_text(value: Any) -> str:
     return "n/a" if value is None else str(value)
 
 
-def _entry(analysis_path: Path) -> dict[str, Any] | None:
-    """Return one run as a history entry, or None when its file is unusable."""
-    try:
-        analysis = read_json(analysis_path)
-    except (OSError, ValueError):
-        return None
-
+def _entry_from(analysis_path: Path, analysis: dict[str, Any]) -> dict[str, Any]:
+    """Return one parsed analysis as a history entry."""
     generated_at = analysis.get("generated_at")
     score = analysis.get("risk_score")
     return {
@@ -51,6 +46,15 @@ def _entry(analysis_path: Path) -> dict[str, Any] | None:
         "platforms_unconfirmed": _as_int(analysis.get("platforms_unconfirmed")),
         "run_dir": str(analysis_path.parent),
     }
+
+
+def _entry(analysis_path: Path) -> dict[str, Any] | None:
+    """Return one run as a history entry, or None when its file is unusable."""
+    try:
+        analysis = read_json(analysis_path)
+    except (OSError, ValueError):
+        return None
+    return _entry_from(analysis_path, analysis)
 
 
 def _sort_key(entry: dict[str, Any]) -> tuple[bool, str, str]:
@@ -128,7 +132,7 @@ def record_history(
 
     current_dir = output_path.resolve()
     if not any(Path(run["run_dir"]).resolve() == current_dir for run in runs):
-        entry = _entry(output_path / ANALYSIS_FILE)
+        entry = _entry_from(output_path / ANALYSIS_FILE, current)
         if entry is not None:
             runs.append(entry)
     runs.sort(key=_sort_key)
@@ -147,7 +151,3 @@ def record_history(
         )
     print(f"[+] Saved to {history_path}")
     return history
-
-
-if __name__ == "__main__":
-    record_history("reports")

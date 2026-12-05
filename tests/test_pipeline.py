@@ -221,6 +221,32 @@ def test_output_path_that_is_a_file_is_reported_before_the_baseline(
     assert "--compare-baseline" not in err
 
 
+def test_cli_forwards_the_history_flag(tmp_path: Path, monkeypatch, capsys) -> None:
+    _patch_emailrep(monkeypatch)
+    _patch_sherlock(monkeypatch)
+    root = tmp_path / "reports"
+    run_dir = root / "2026-12-05"
+
+    exit_code = cli.main(
+        [
+            "--name",
+            "Jane Doe",
+            "--username",
+            "janedoe",
+            "--email",
+            "janedoe@example.com",
+            "--output-dir",
+            str(run_dir),
+            "--history-dir",
+            str(root),
+        ]
+    )
+
+    assert exit_code == cli.EXIT_OK
+    assert (run_dir / "history.json").exists()
+    capsys.readouterr()
+
+
 def test_history_dir_records_runs_and_shows_the_trend(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:

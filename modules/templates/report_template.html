@@ -243,6 +243,10 @@
             {{ history.latest.risk_score if history.latest.risk_score is not none else "n/a" }}
             {% if history.score_delta is not none %}({{ "+%d" % history.score_delta if history.score_delta > 0 else history.score_delta }}){% endif %}
         </p>
+        <p><strong>Confirmed profiles:</strong>
+            {{ history.first.platforms_found }} &rarr; {{ history.latest.platforms_found }}
+            {% if history.platforms_delta is not none %}({{ "+%d" % history.platforms_delta if history.platforms_delta > 0 else history.platforms_delta }}){% endif %}
+        </p>
         <table>
             <tr>
                 <th>Run (UTC)</th>
