@@ -183,7 +183,7 @@ def _is_usable(diff: Any) -> bool:
     return all(isinstance(diff.get(key), list) for key in lists)
 
 
-def load_for_report(
+def load_diff_for_report(
     output_dir: str | Path, generated_at: Any
 ) -> dict[str, Any] | None:
     """Return the comparison beside this run, or None when it is not this run's.

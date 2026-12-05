@@ -290,6 +290,21 @@ def test_stale_baseline_comparison_is_not_rendered(tmp_path: Path, capsys) -> No
     assert "does not describe this run" in capsys.readouterr().out
 
 
+def test_unusable_comparison_is_dropped(tmp_path: Path, capsys) -> None:
+    _seed(tmp_path, generated_at="2026-12-05T10:00:00Z")
+    # A partial file once reached the template and raised UndefinedError.
+    (tmp_path / "run_diff.json").write_text(
+        json.dumps({"schema_version": 1, "generated_at": "2026-12-05T10:00:00Z"}),
+        encoding="utf-8",
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert "Changes Since Baseline" not in Path(result).read_text(encoding="utf-8")
+    assert "not usable" in capsys.readouterr().out
+
+
 def test_undated_comparison_is_rendered(tmp_path: Path) -> None:
     # Comparisons written before generated_at existed still belong to the
     # undated run beside them, so they are shown rather than dropped.

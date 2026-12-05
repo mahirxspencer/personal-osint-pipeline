@@ -8,7 +8,7 @@ from typing import Any
 import pdfkit
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound, select_autoescape
 
-from modules.compare_runs import load_for_report as load_diff_for_report
+from modules.compare_runs import load_diff_for_report
 from modules.history import load_for_report
 from modules.util import read_json, safe_slug, write_text_atomic
 

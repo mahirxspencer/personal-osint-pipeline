@@ -132,7 +132,7 @@ def _with_verification(
         return enriched, False
     if verified.get("enriched_generated_at") != stamp:
         warnings.append(
-            "A verification in this directory describes an earlier scan and was "
+            "A verification in this directory does not describe this scan and was "
             "ignored, so claims show their Sherlock status instead."
         )
         return enriched, False

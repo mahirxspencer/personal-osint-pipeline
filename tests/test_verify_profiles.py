@@ -177,20 +177,7 @@ def test_analysis_prefers_verified_results_over_enrichment(
     )
     verify_profiles("janedoe", output_dir=tmp_path)
 
-    (tmp_path / "enumeration_result.json").write_text(
-        json.dumps(
-            {
-                "input": {"username": "janedoe", "email": "e@x.com"},
-                "email_analysis": {
-                    "source": "emailrep",
-                    "ok": True,
-                    "suspicious": False,
-                    "reputation": "none",
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
+    _seed_enumeration(tmp_path)
 
     result = analyze(output_dir=tmp_path)
 
@@ -314,20 +301,7 @@ def test_undated_enrichment_cannot_claim_a_verification(
 
 def test_analysis_falls_back_to_enrichment_without_verification(tmp_path: Path) -> None:
     _seed_enriched(tmp_path, [_platform("GitHub", "https://github.com/janedoe")])
-    (tmp_path / "enumeration_result.json").write_text(
-        json.dumps(
-            {
-                "input": {"username": "janedoe", "email": "e@x.com"},
-                "email_analysis": {
-                    "source": "emailrep",
-                    "ok": True,
-                    "suspicious": False,
-                    "reputation": "none",
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
+    _seed_enumeration(tmp_path)
 
     result = analyze(output_dir=tmp_path)
 
