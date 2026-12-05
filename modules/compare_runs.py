@@ -97,8 +97,12 @@ def _compare(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any
         else current_score - baseline_score
     )
 
+    stamp = current.get("generated_at")
     return {
         "schema_version": SCHEMA_VERSION,
+        # Ties the comparison to the run it describes: a diff left behind by an
+        # earlier run must not be rendered against a later one.
+        "generated_at": stamp if isinstance(stamp, str) and stamp else None,
         "baseline_risk_score": baseline_score,
         "current_risk_score": current_score,
         "score_delta": score_delta,

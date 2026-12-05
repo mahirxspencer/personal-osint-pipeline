@@ -27,6 +27,7 @@ def _seed(
     score: int | None = 1,
     flag: str = "Moderate Risk",
     found: int | None = None,
+    generated_at: str | None = None,
 ) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     data = {
@@ -37,6 +38,8 @@ def _seed(
         "platforms_found": len(platforms) if found is None else found,
         "platforms": platforms,
     }
+    if generated_at is not None:
+        data["generated_at"] = generated_at
     (directory / "analysis_result.json").write_text(json.dumps(data), encoding="utf-8")
 
 
@@ -55,6 +58,17 @@ def test_new_and_removed_profiles_are_reported(tmp_path: Path) -> None:
     saved = json.loads((current / "run_diff.json").read_text(encoding="utf-8"))
     assert saved["schema_version"] == 1
     assert not list(current.glob("*.tmp"))
+
+
+def test_diff_records_the_run_it_describes(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [], generated_at="2026-12-04T10:00:00Z")
+    _seed(current, [], generated_at="2026-12-05T10:00:00Z")
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["generated_at"] == "2026-12-05T10:00:00Z"
 
 
 def test_newly_blocked_claim_is_not_reported_as_removal(tmp_path: Path) -> None:

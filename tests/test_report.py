@@ -237,11 +237,12 @@ def test_platform_table_shows_confidence(tmp_path: Path) -> None:
 
 
 def test_baseline_comparison_is_rendered(tmp_path: Path) -> None:
-    _seed(tmp_path)
+    _seed(tmp_path, generated_at="2026-12-05T10:00:00Z")
     (tmp_path / "run_diff.json").write_text(
         json.dumps(
             {
                 "schema_version": 1,
+                "generated_at": "2026-12-05T10:00:00Z",
                 "baseline_risk_score": 1,
                 "current_risk_score": 0,
                 "score_delta": -1,
@@ -276,10 +277,34 @@ def test_baseline_comparison_is_rendered(tmp_path: Path) -> None:
     assert "&lt;" not in html.split("Changes Since Baseline")[1]
 
 
+def test_stale_baseline_comparison_is_not_rendered(tmp_path: Path, capsys) -> None:
+    _seed(tmp_path, generated_at="2026-12-12T10:00:00Z")
+    (tmp_path / "run_diff.json").write_text(
+        json.dumps({"schema_version": 1, "generated_at": "2026-12-05T10:00:00Z"}),
+        encoding="utf-8",
+    )
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert "Changes Since Baseline" not in html
+    assert "does not describe this run" in capsys.readouterr().out
+
+
 def test_default_template_ships_inside_the_package() -> None:
     from modules.report import DEFAULT_TEMPLATES_DIR
 
     assert (DEFAULT_TEMPLATES_DIR / "report_template.html").is_file()
+
+
+def test_pdf_failure_points_at_the_missing_binary(tmp_path: Path, capsys) -> None:
+    _seed(tmp_path)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None and result.endswith(".html")
+    assert "wkhtmltopdf.org" in capsys.readouterr().out
 
 
 def test_missing_analysis_returns_none(tmp_path: Path) -> None:
