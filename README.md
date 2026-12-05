@@ -83,7 +83,7 @@ the score may understate exposure.
 ### Install as a command
 
 ```bash
-pipx install .
+pipx install .     # or: python -m pip install .
 osint-pipeline --name "Jane Doe" --username janedoe123 --email janedoe@example.com
 ```
 

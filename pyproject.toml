@@ -35,7 +35,7 @@ osint-pipeline = "run_pipeline:main"
 
 [tool.setuptools]
 py-modules = ["run_pipeline"]
-packages = ["modules"]
+packages = ["modules", "modules.templates"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
