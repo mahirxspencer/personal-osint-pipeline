@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,23 @@ def _seed_enriched(output_dir: Path, platforms: list[dict[str, Any]]) -> None:
     }
     (output_dir / "enriched_janedoe.json").write_text(
         json.dumps(payload), encoding="utf-8"
+    )
+
+
+def _seed_enumeration(output_dir: Path) -> None:
+    (output_dir / "enumeration_result.json").write_text(
+        json.dumps(
+            {
+                "input": {"username": "janedoe", "email": "e@x.com"},
+                "email_analysis": {
+                    "source": "emailrep",
+                    "ok": True,
+                    "suspicious": False,
+                    "reputation": "none",
+                },
+            }
+        ),
+        encoding="utf-8",
     )
 
 
@@ -176,6 +194,62 @@ def test_analysis_prefers_verified_results_over_enrichment(
     assert result["platforms_unconfirmed"] == 1
     assert result["sources"]["verification"]["status"] == "ok"
     assert "1 confirmed" in result["sources"]["verification"]["detail"]
+
+
+def test_enrichment_newer_than_verification_wins(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _seed_enriched(tmp_path, [_platform("GitHub", "https://github.com/janedoe")])
+    _patch(monkeypatch, {"https://github.com/janedoe": _Response(200, b"janedoe")})
+    verify_profiles("janedoe", output_dir=tmp_path)
+    # The next run did not pass --verify and found a second profile.
+    _seed_enriched(
+        tmp_path,
+        [
+            _platform("GitHub", "https://github.com/janedoe"),
+            _platform("Forum", "https://forum.example/janedoe"),
+        ],
+    )
+    _seed_enumeration(tmp_path)
+    os.utime(tmp_path / "verified_janedoe.json", (1_000, 1_000))
+    os.utime(tmp_path / "enriched_janedoe.json", (2_000, 2_000))
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["platforms_found"] == 2
+    assert result["sources"]["verification"]["status"] == "skipped"
+
+
+def test_failed_scan_does_not_borrow_last_runs_verification(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _seed_enriched(tmp_path, [_platform("GitHub", "https://github.com/janedoe")])
+    _patch(monkeypatch, {"https://github.com/janedoe": _Response(200, b"janedoe")})
+    verify_profiles("janedoe", output_dir=tmp_path)
+    (tmp_path / "enriched_janedoe.json").write_text(
+        json.dumps(
+            {
+                "source": "sherlock",
+                "ok": False,
+                "username": "janedoe",
+                "profiles": [],
+                "platforms": [],
+                "error": "Sherlock is not installed or is not on PATH.",
+            }
+        ),
+        encoding="utf-8",
+    )
+    _seed_enumeration(tmp_path)
+    os.utime(tmp_path / "verified_janedoe.json", (1_000, 1_000))
+    os.utime(tmp_path / "enriched_janedoe.json", (2_000, 2_000))
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["assessment_complete"] is False
+    assert result["risk_score"] is None
+    assert result["sources"]["sherlock"]["status"] == "unavailable"
 
 
 def test_analysis_falls_back_to_enrichment_without_verification(tmp_path: Path) -> None:

@@ -98,6 +98,29 @@ def _source_status(entry: dict[str, Any]) -> dict[str, str]:
     return {"status": "ok", "detail": ""}
 
 
+def _social_source(output_path: Path, slug: str) -> tuple[Path, bool]:
+    """Return the social result this run produced and whether it was verified.
+
+    Verification reads the enrichment written moments earlier, so its file is
+    the newer one. A later run without ``--verify`` rewrites only the
+    enrichment: reading the older verified file would claim a verification that
+    did not happen and hide every profile the new scan found.
+    """
+    enriched = output_path / f"enriched_{slug}.json"
+    verified = output_path / f"verified_{slug}.json"
+    if not verified.is_file():
+        return enriched, False
+    try:
+        if not enriched.is_file():
+            return verified, True
+        if verified.stat().st_mtime >= enriched.stat().st_mtime:
+            return verified, True
+    except OSError:
+        # Freshness cannot be established, so the verification is not trusted.
+        return enriched, False
+    return enriched, False
+
+
 def analyze(
     output_dir: str | Path = "output",
     use_breach_api: bool = False,
@@ -117,10 +140,7 @@ def analyze(
     email = str(subject_input.get("email") or "")
 
     slug = safe_slug(username)
-    social_path = output_path / f"verified_{slug}.json"
-    used_verification = social_path.exists()
-    if not used_verification:
-        social_path = output_path / f"enriched_{slug}.json"
+    social_path, used_verification = _social_source(output_path, slug)
     try:
         enriched = read_json(social_path)
     except (OSError, ValueError) as exc:
