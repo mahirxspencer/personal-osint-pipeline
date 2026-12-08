@@ -21,7 +21,7 @@ def _seed(
     suspicious: bool = False,
     email_ok: bool = True,
     sherlock_ok: bool = True,
-    platforms: object = None,
+    platforms: list[dict[str, object]] | None = None,
     enriched_generated_at: str | None = None,
 ) -> None:
     email_analysis: dict[str, object] = {
@@ -46,7 +46,7 @@ def _seed(
         "ok": sherlock_ok,
         "username": username,
         "profiles": [] if profiles is None else profiles,
-        "platforms": [] if platforms is None else platforms,
+        "platforms": platforms or [],
     }
     if not sherlock_ok:
         enriched["error"] = "Sherlock is not installed or is not on PATH."
@@ -348,7 +348,11 @@ def test_verification_from_another_scan_is_ignored(tmp_path: Path) -> None:
 
 
 def test_non_list_platforms_are_ignored(tmp_path: Path) -> None:
-    _seed(tmp_path, profiles=["https://ok.example/u"], platforms="not-a-list")
+    _seed(tmp_path, profiles=["https://ok.example/u"])
+    enriched_path = tmp_path / "enriched_u.json"
+    enriched = json.loads(enriched_path.read_text(encoding="utf-8"))
+    enriched["platforms"] = "not-a-list"
+    enriched_path.write_text(json.dumps(enriched), encoding="utf-8")
 
     result = analyze(output_dir=tmp_path)
 

@@ -92,10 +92,10 @@ def test_email_finder_returns_the_provider_payload(requests_mock, monkeypatch) -
     result = finder.find_email_with_hunter("Jane", "Doe", company="Example")
 
     assert result == {"data": {"email": "jane@example.com"}}
-    query = requests_mock.last_request.qs
-    assert query["api_key"] == ["hunter-key"]
-    assert query["company"] == ["example"]
-    assert "domain" not in query
+    url = requests_mock.last_request.url
+    assert "api_key=hunter-key" in url
+    assert "company=Example" in url
+    assert "domain=" not in url
 
 
 def test_email_finder_reports_http_errors(requests_mock) -> None:
