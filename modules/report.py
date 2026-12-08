@@ -46,6 +46,10 @@ def _safe_url(value: Any) -> str:
         return ""
     if any(char.isspace() or ord(char) < 0x20 for char in candidate):
         return ""
+    if "\\" in candidate:
+        # Browsers normalize backslashes to slashes, so a host containing one
+        # can resolve somewhere other than the string that was recorded.
+        return ""
     try:
         parsed = urlsplit(candidate)
         # Reading the port rejects a non-numeric one instead of rendering it.
@@ -123,7 +127,15 @@ def generate_report(
         pdfkit.from_file(str(html_path), str(pdf_path))
         if not pdf_path.is_file() or pdf_path.stat().st_size == 0:
             raise OSError("the renderer produced no PDF")
+        with pdf_path.open("rb") as rendered_pdf:
+            if rendered_pdf.read(5) != b"%PDF-":
+                raise OSError("the renderer produced a file that is not a PDF")
     except Exception as exc:
+        # A partial file left by a failed renderer must not look like output.
+        try:
+            pdf_path.unlink(missing_ok=True)
+        except OSError as cleanup_error:
+            print(f"[!] Could not remove the incomplete PDF: {cleanup_error}")
         print(f"[!] PDF generation failed ({type(exc).__name__}): {exc}")
         print("[+] HTML report is still available.")
         return str(html_path)

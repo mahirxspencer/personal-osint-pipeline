@@ -41,6 +41,7 @@ jobs:
   deployment:
     name: PDF and Docker
     # Ubuntu 24.04 and later no longer package wkhtmltopdf; 22.04 still does.
+    # If this image is retired, install the archived patched .deb instead.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4

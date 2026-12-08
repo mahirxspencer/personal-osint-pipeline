@@ -223,6 +223,9 @@ Run:
 docker run --rm -v "$PWD/output:/app/output" personal-osint-pipeline --name "Jane Doe" --username janedoe123 --email janedoe@example.com
 ```
 
+The image does not install wkhtmltopdf, so a container run writes the HTML
+report and skips PDF export; extend the image if you need PDF output there.
+
 With optional breach API:
 
 ```bash

@@ -478,6 +478,7 @@ def test_comparison_without_the_unconfirmed_list_is_dropped(
         "http://example.com:bad",
         "http://@evil.example",
         "http://user:pass@example.com",
+        "https://evil.com\\.example.com",
         "java\nscript:alert(1)",
     ],
 )
@@ -535,6 +536,61 @@ def test_pdf_that_is_not_written_falls_back_to_html(
     out = capsys.readouterr().out
     assert "PDF generation failed (OSError): the renderer produced no PDF" in out
     assert "HTML report is still available" in out
+
+
+def test_empty_pdf_is_removed_and_falls_back_to_html(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _seed(tmp_path)
+
+    def render(html: str, pdf: str, **kwargs: object) -> None:
+        Path(pdf).write_bytes(b"")
+
+    monkeypatch.setattr("modules.report.pdfkit.from_file", render)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert result.endswith(".html")
+    assert not (tmp_path / "report_janedoe.pdf").exists()
+    assert "produced no PDF" in capsys.readouterr().out
+
+
+def test_partial_pdf_is_removed_when_the_renderer_fails(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _seed(tmp_path)
+
+    def render(html: str, pdf: str, **kwargs: object) -> None:
+        Path(pdf).write_bytes(b"%PDF-partial")
+        raise OSError("renderer crashed")
+
+    monkeypatch.setattr("modules.report.pdfkit.from_file", render)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert result.endswith(".html")
+    assert not (tmp_path / "report_janedoe.pdf").exists()
+    assert "renderer crashed" in capsys.readouterr().out
+
+
+def test_non_pdf_output_is_removed_and_reported(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _seed(tmp_path)
+
+    def render(html: str, pdf: str, **kwargs: object) -> None:
+        Path(pdf).write_bytes(b"not a pdf")
+
+    monkeypatch.setattr("modules.report.pdfkit.from_file", render)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert result.endswith(".html")
+    assert not (tmp_path / "report_janedoe.pdf").exists()
+    assert "not a PDF" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
