@@ -13,8 +13,10 @@ if str(ROOT) not in sys.path:
 
 
 @pytest.fixture(autouse=True)
-def _no_pdf(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Never shell out to wkhtmltopdf from tests."""
+def _no_pdf(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
+    """Never shell out to wkhtmltopdf from tests, except live-PDF tests."""
+    if request.node.get_closest_marker("live_pdf") is not None:
+        return
 
     def unavailable(*args: object, **kwargs: object) -> None:
         raise OSError("wkhtmltopdf is not available in tests")

@@ -205,7 +205,9 @@ pytest
 ```
 
 The test suite is hermetic: network calls are mocked and Sherlock is faked, so
-it passes offline in CI.
+it passes offline in CI. `tests/test_report_live_pdf.py` is skipped unless
+`wkhtmltopdf` is installed; the deployment CI job installs it, renders one real
+PDF, and builds the Docker image so both deployment paths are exercised.
 
 ## Docker
 
