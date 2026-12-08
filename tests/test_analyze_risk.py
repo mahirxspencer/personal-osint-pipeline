@@ -21,7 +21,8 @@ def _seed(
     suspicious: bool = False,
     email_ok: bool = True,
     sherlock_ok: bool = True,
-    platforms: list[dict[str, object]] | None = None,
+    platforms: object = None,
+    enriched_generated_at: str | None = None,
 ) -> None:
     email_analysis: dict[str, object] = {
         "source": "emailrep",
@@ -45,10 +46,12 @@ def _seed(
         "ok": sherlock_ok,
         "username": username,
         "profiles": [] if profiles is None else profiles,
-        "platforms": platforms or [],
+        "platforms": [] if platforms is None else platforms,
     }
     if not sherlock_ok:
         enriched["error"] = "Sherlock is not installed or is not on PATH."
+    if enriched_generated_at is not None:
+        enriched["generated_at"] = enriched_generated_at
     (output_dir / f"enriched_{safe_slug(username)}.json").write_text(
         json.dumps(enriched), encoding="utf-8"
     )
@@ -296,3 +299,60 @@ def test_analysis_artifact_is_atomic_and_versioned(tmp_path: Path) -> None:
     assert saved["schema_version"] == 1
     assert not list(tmp_path.glob("*.tmp"))
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def _write_verification(output_dir: Path, payload: object) -> None:
+    (output_dir / "verified_u.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_unreadable_verification_is_ignored(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        platforms=[{"name": "GitHub", "url": "https://github.com/u", "http_status": 200}],
+        enriched_generated_at="2026-12-05T10:00:00Z",
+    )
+    (tmp_path / "verified_u.json").write_text("{not json", encoding="utf-8")
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["sources"]["verification"]["status"] == "skipped"
+    assert any("could not be read" in warning for warning in result["warnings"])
+    assert result["platforms"][0]["confidence"] == "verified"
+
+
+def test_verification_from_another_scan_is_ignored(tmp_path: Path) -> None:
+    _seed(
+        tmp_path,
+        platforms=[{"name": "GitHub", "url": "https://github.com/u", "http_status": 200}],
+        enriched_generated_at="2026-12-12T10:00:00Z",
+    )
+    _write_verification(
+        tmp_path,
+        {
+            "source": "verify",
+            "ok": True,
+            "username": "u",
+            "enriched_generated_at": "2026-12-05T10:00:00Z",
+            "verification": {"confirmed": 0, "unconfirmed": 1, "results": {}},
+            "profiles": [],
+            "platforms": [],
+        },
+    )
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert any("does not describe this scan" in warning for warning in result["warnings"])
+    assert result["sources"]["verification"]["status"] == "skipped"
+
+
+def test_non_list_platforms_are_ignored(tmp_path: Path) -> None:
+    _seed(tmp_path, profiles=["https://ok.example/u"], platforms="not-a-list")
+
+    result = analyze(output_dir=tmp_path)
+
+    assert result is not None
+    assert result["platforms"] == []
+    assert result["platforms_found"] == 1
+    assert any("per-platform detail was ignored" in warning for warning in result["warnings"])

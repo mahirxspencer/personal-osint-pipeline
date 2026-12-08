@@ -332,3 +332,34 @@ def test_analysis_falls_back_to_enrichment_without_verification(tmp_path: Path) 
     assert result is not None
     assert result["sources"]["verification"]["status"] == "skipped"
     assert (tmp_path / f"enriched_{safe_slug('janedoe')}.json").exists()
+
+
+def test_no_claimed_profiles_records_an_empty_verification(tmp_path: Path) -> None:
+    _seed_enriched(tmp_path, [])
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    assert result["ok"] is True
+    assert result["verification"] == {"confirmed": 0, "unconfirmed": 0, "results": {}}
+    saved = json.loads((tmp_path / "verified_janedoe.json").read_text(encoding="utf-8"))
+    assert saved["verification"]["confirmed"] == 0
+
+
+def test_failed_scan_is_not_verified(tmp_path: Path) -> None:
+    (tmp_path / "enriched_janedoe.json").write_text(
+        json.dumps(
+            {
+                "source": "sherlock",
+                "ok": False,
+                "username": "janedoe",
+                "error": "Sherlock is not installed or is not on PATH.",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = verify_profiles("janedoe", output_dir=tmp_path)
+
+    assert result["ok"] is False
+    assert "Sherlock" in result["error"]
+    assert not (tmp_path / "verified_janedoe.json").exists()

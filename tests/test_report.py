@@ -6,13 +6,15 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from modules.compare_runs import (
     DIFF_INT_FIELDS,
     DIFF_LIST_FIELDS,
     DIFF_SCORE_FIELDS,
     DIFF_TEXT_FIELDS,
 )
-from modules.report import GREY, generate_report
+from modules.report import GREY, _safe_url, generate_report
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "modules" / "templates"
 
@@ -457,3 +459,84 @@ def test_comparison_without_the_unconfirmed_list_is_dropped(
     assert result is not None
     assert "Changes Since Baseline" not in Path(result).read_text(encoding="utf-8")
     assert "not usable" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        42,
+        "",
+        "   ",
+        "//example.com/u",
+        "ftp://example.com/u",
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "http://",
+        "https:///",
+        "java\nscript:alert(1)",
+    ],
+)
+def test_safe_url_rejects_values_that_are_not_plain_links(value: object) -> None:
+    assert _safe_url(value) == ""
+
+
+def test_safe_url_keeps_http_and_https_links() -> None:
+    assert _safe_url("https://example.com/u") == "https://example.com/u"
+    assert _safe_url("  HTTP://EXAMPLE.COM/u  ") == "HTTP://EXAMPLE.COM/u"
+
+
+def test_missing_template_is_reported(tmp_path: Path, capsys) -> None:
+    _seed(tmp_path)
+    templates = tmp_path / "templates"
+    templates.mkdir()
+
+    assert generate_report(output_dir=tmp_path, templates_dir=templates) is None
+
+    assert "Report template not found" in capsys.readouterr().out
+
+
+def test_pdf_is_reported_when_the_renderer_succeeds(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _seed(tmp_path)
+    monkeypatch.setattr("modules.report.pdfkit.from_file", lambda *args, **kwargs: None)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert result.endswith(".pdf")
+    assert "PDF report written" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("score", "flag", "color"),
+    [
+        (3, "High Risk", "red"),
+        (1, "Moderate Risk", "orange"),
+        (0, "Low Risk", "green"),
+    ],
+)
+def test_risk_score_sets_the_headline_colour(
+    tmp_path: Path, score: int, flag: str, color: str
+) -> None:
+    _seed(tmp_path, risk_score=score, flag=flag)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    html = Path(result).read_text(encoding="utf-8")
+    assert f'style="color: {color};"' in html
+
+
+def test_dated_comparison_is_not_rendered_for_an_undated_run(
+    tmp_path: Path, capsys
+) -> None:
+    _seed(tmp_path)
+    _seed_diff(tmp_path, "2026-12-05T10:00:00Z")
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert "Changes Since Baseline" not in Path(result).read_text(encoding="utf-8")
+    assert "does not describe this run" in capsys.readouterr().out

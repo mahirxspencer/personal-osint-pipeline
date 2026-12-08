@@ -651,3 +651,89 @@ def test_cli_reports_unusable_output_directory(tmp_path: Path) -> None:
 
     assert proc.returncode == 1
     assert "Cannot use output directory" in proc.stderr
+
+
+def test_empty_name_is_rejected_before_any_write(tmp_path: Path, capsys) -> None:
+    exit_code = cli.run_pipeline(
+        name="   ",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path / "run"),
+    )
+
+    assert exit_code == cli.EXIT_USAGE
+    assert "--name must not be empty" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()
+
+
+def test_name_that_is_too_long_is_rejected(tmp_path: Path, capsys) -> None:
+    exit_code = cli.run_pipeline(
+        name="N" * 201,
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path / "run"),
+    )
+
+    assert exit_code == cli.EXIT_USAGE
+    assert "200 characters or fewer" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()
+
+
+def test_output_directory_that_cannot_be_created_is_reported(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    def deny_mkdir(*args: object, **kwargs: object) -> None:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "mkdir", deny_mkdir)
+
+    exit_code = cli.run_pipeline(
+        name="Jane Doe",
+        username="janedoe",
+        email="janedoe@example.com",
+        output_dir=str(tmp_path / "run"),
+    )
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "Cannot use output directory" in capsys.readouterr().err
+
+
+def test_enumeration_failure_stops_the_run(
+    tmp_path: Path, run_offline, monkeypatch, capsys
+) -> None:
+    def fail(**kwargs: object) -> None:
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(cli, "enumerate_identity", fail)
+
+    exit_code = run_offline(output_dir=str(tmp_path))
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "Identity enumeration failed: permission denied" in capsys.readouterr().err
+    assert not (tmp_path / "analysis_result.json").exists()
+
+
+def test_enrichment_failure_stops_the_run(
+    tmp_path: Path, run_offline, monkeypatch, capsys
+) -> None:
+    def fail(**kwargs: object) -> None:
+        raise OSError("sherlock crashed")
+
+    monkeypatch.setattr(cli, "enrich_social", fail)
+
+    exit_code = run_offline(output_dir=str(tmp_path))
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "Social enrichment failed: sherlock crashed" in capsys.readouterr().err
+
+
+def test_report_that_could_not_be_generated_fails_the_run(
+    tmp_path: Path, run_offline, monkeypatch, capsys
+) -> None:
+    monkeypatch.setattr(cli, "generate_report", lambda **kwargs: None)
+
+    exit_code = run_offline(output_dir=str(tmp_path))
+
+    assert exit_code == cli.EXIT_FAILED
+    assert "Report generation failed" in capsys.readouterr().err
+    assert (tmp_path / "analysis_result.json").exists()

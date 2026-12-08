@@ -288,3 +288,49 @@ def test_baseline_without_a_username_is_still_comparable(tmp_path: Path) -> None
 
     assert diff["unchanged"] == 1
     assert diff["baseline_username"] is None
+
+
+def test_malformed_platform_entries_are_skipped(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(
+        baseline,
+        [
+            {"name": "NoUrl"},
+            {"name": "Script", "url": "javascript:alert(1)"},
+            _platform("GitHub", "https://github.com/u"),
+        ],
+    )
+    _seed(current, [_platform("GitHub", "https://github.com/u")])
+
+    diff = compare_runs(baseline, current)
+
+    assert diff["unchanged"] == 1
+    assert diff["added"] == []
+    assert diff["removed"] == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"platforms": "https://github.com/u"},
+        {"flag": 3},
+        {"platforms_found": "one"},
+        {"risk_score": "high"},
+    ],
+)
+def test_baseline_with_wrongly_typed_fields_is_refused(
+    tmp_path: Path, overrides: dict[str, Any]
+) -> None:
+    baseline = tmp_path / "baseline"
+    current = tmp_path / "current"
+    _seed(baseline, [])
+    data = json.loads((baseline / "analysis_result.json").read_text(encoding="utf-8"))
+    data.update(overrides)
+    (baseline / "analysis_result.json").write_text(json.dumps(data), encoding="utf-8")
+    _seed(current, [])
+
+    with pytest.raises(BaselineError, match="not a comparable analysis result"):
+        compare_runs(baseline, current)
+
+    assert not (current / "run_diff.json").exists()
