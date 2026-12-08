@@ -40,17 +40,20 @@ jobs:
 
   deployment:
     name: PDF and Docker
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 and later no longer package wkhtmltopdf; 22.04 still does.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install wkhtmltopdf and dependencies
+      - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends wkhtmltopdf xvfb
+      - name: Install Python dependencies
+        run: |
           pip install -r requirements-dev.txt
       - name: Render a real PDF
         run: xvfb-run -a pytest tests/test_report_live_pdf.py
