@@ -474,6 +474,10 @@ def test_comparison_without_the_unconfirmed_list_is_dropped(
         "data:text/html,<script>alert(1)</script>",
         "http://",
         "https:///",
+        "http:///etc/passwd",
+        "http://example.com:bad",
+        "http://@evil.example",
+        "http://user:pass@example.com",
         "java\nscript:alert(1)",
     ],
 )
@@ -483,6 +487,7 @@ def test_safe_url_rejects_values_that_are_not_plain_links(value: object) -> None
 
 def test_safe_url_keeps_http_and_https_links() -> None:
     assert _safe_url("https://example.com/u") == "https://example.com/u"
+    assert _safe_url("https://example.com:8443/u") == "https://example.com:8443/u"
     assert _safe_url("  HTTP://EXAMPLE.COM/u  ") == "HTTP://EXAMPLE.COM/u"
 
 
@@ -496,17 +501,40 @@ def test_missing_template_is_reported(tmp_path: Path, capsys) -> None:
     assert "Report template not found" in capsys.readouterr().out
 
 
-def test_pdf_is_reported_when_the_renderer_succeeds(
+def test_pdf_is_reported_only_when_a_file_is_written(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     _seed(tmp_path)
-    monkeypatch.setattr("modules.report.pdfkit.from_file", lambda *args, **kwargs: None)
+
+    def render(html: str, pdf: str, **kwargs: object) -> None:
+        Path(pdf).write_bytes(b"%PDF-1.4\n")
+
+    monkeypatch.setattr("modules.report.pdfkit.from_file", render)
 
     result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
 
     assert result is not None
     assert result.endswith(".pdf")
+    assert Path(result).read_bytes().startswith(b"%PDF")
     assert "PDF report written" in capsys.readouterr().out
+
+
+def test_pdf_that_is_not_written_falls_back_to_html(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _seed(tmp_path)
+    stale = tmp_path / "report_janedoe.pdf"
+    stale.write_bytes(b"stale output")
+    monkeypatch.setattr("modules.report.pdfkit.from_file", lambda *args, **kwargs: None)
+
+    result = generate_report(output_dir=tmp_path, templates_dir=TEMPLATES)
+
+    assert result is not None
+    assert result.endswith(".html")
+    assert not stale.exists()
+    out = capsys.readouterr().out
+    assert "PDF generation failed (OSError): the renderer produced no PDF" in out
+    assert "HTML report is still available" in out
 
 
 @pytest.mark.parametrize(

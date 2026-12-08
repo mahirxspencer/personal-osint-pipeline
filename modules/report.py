@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pdfkit
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound, select_autoescape
@@ -34,7 +35,9 @@ def _safe_url(value: Any) -> str:
     scheme (javascript:, data:, vbscript:, file:) is refused instead of being
     written into an href. Whitespace and control characters are rejected too,
     since browsers strip them and ``java\nscript:`` would otherwise smuggle a
-    scheme past the check.
+    scheme past the check. The link must also name a host: ``http:///x`` is
+    resolved by a browser against a different host than the one recorded, and
+    embedded credentials are not part of a profile link.
     """
     if not isinstance(value, str):
         return ""
@@ -43,10 +46,15 @@ def _safe_url(value: Any) -> str:
         return ""
     if any(char.isspace() or ord(char) < 0x20 for char in candidate):
         return ""
-    scheme, separator, rest = candidate.partition(":")
-    if not separator or scheme.lower() not in {"http", "https"}:
+    try:
+        parsed = urlsplit(candidate)
+        # Reading the port rejects a non-numeric one instead of rendering it.
+        _ = parsed.port
+    except ValueError:
         return ""
-    if not rest.startswith("//") or not rest.strip("/"):
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        return ""
+    if parsed.username is not None or parsed.password is not None:
         return ""
     return candidate
 
@@ -109,13 +117,18 @@ def generate_report(
 
     pdf_path = html_path.with_suffix(".pdf")
     try:
+        # A renderer that writes nothing must not leave an older PDF behind to
+        # be reported as this run's output.
+        pdf_path.unlink(missing_ok=True)
         pdfkit.from_file(str(html_path), str(pdf_path))
-        print(f"[+] PDF report written to: {pdf_path}")
-        return str(pdf_path)
+        if not pdf_path.is_file() or pdf_path.stat().st_size == 0:
+            raise OSError("the renderer produced no PDF")
     except Exception as exc:
         print(f"[!] PDF generation failed ({type(exc).__name__}): {exc}")
         print("[+] HTML report is still available.")
         return str(html_path)
+    print(f"[+] PDF report written to: {pdf_path}")
+    return str(pdf_path)
 
 
 if __name__ == "__main__":
