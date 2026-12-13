@@ -25,6 +25,17 @@ def test_emailrep_sends_key_and_user_agent(requests_mock) -> None:
     )
 
 
+def test_emailrep_escapes_characters_that_would_change_the_url(requests_mock) -> None:
+    requests_mock.get(
+        "https://emailrep.io/probe%3Ftag@example.com",
+        json={"reputation": "none", "suspicious": False},
+    )
+
+    result = check_emailrep("probe?tag@example.com", "probe-key")
+
+    assert result["ok"] is True
+
+
 def test_emailrep_429_is_reported_as_unavailable(requests_mock, monkeypatch) -> None:
     monkeypatch.delenv("EMAILREP_API_KEY", raising=False)
     requests_mock.get(EMAILREP_URL, status_code=429, json={"status": "fail"})

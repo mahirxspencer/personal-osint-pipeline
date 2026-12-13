@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 
 import requests
 
@@ -41,8 +42,12 @@ def check_emailrep(email: str, api_key: str | None = None) -> dict[str, Any]:
         headers["Key"] = resolved_key
 
     try:
+        # A valid address can contain ? or #, which would otherwise become the
+        # query or fragment and check a different URL.
         response = requests.get(
-            EMAILREP_URL.format(email=email), headers=headers, timeout=15
+            EMAILREP_URL.format(email=quote(email, safe="@+")),
+            headers=headers,
+            timeout=15,
         )
     except requests.RequestException as exc:
         print(f"[!] EmailRep exception: {exc}")
