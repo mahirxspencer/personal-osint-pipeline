@@ -7,6 +7,7 @@ import subprocess
 import sys
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -50,11 +51,40 @@ def _raise_no_space(*args: object, **kwargs: object) -> None:
     raise OSError("no space left on device")
 
 
+def _read_json(path: Path) -> dict[str, Any]:
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def _write_analysis(directory: Path, *, username: str = "janedoe") -> None:
+    """Write a complete analysis result that a run can be compared with."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "analysis_result.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "username": username,
+                "risk_score": 0,
+                "flag": "Low Risk",
+                "platforms_found": 0,
+                "platforms": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
 @pytest.fixture
-def run_offline(monkeypatch):
-    """Run the pipeline with its network and Sherlock stages stubbed."""
+def offline(monkeypatch):
+    """Stub the network and the Sherlock scan for one test."""
     _patch_emailrep(monkeypatch)
     _patch_sherlock(monkeypatch)
+
+
+@pytest.fixture
+def run_offline(offline):
+    """Run the pipeline with its network and Sherlock stages stubbed."""
 
     def run(**overrides: object) -> int:
         arguments: dict[str, object] = {
@@ -68,16 +98,8 @@ def run_offline(monkeypatch):
     return run
 
 
-def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
-
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-    )
+def test_pipeline_runs_end_to_end_offline(tmp_path: Path, run_offline, capsys) -> None:
+    exit_code = run_offline(output_dir=str(tmp_path))
 
     assert exit_code == cli.EXIT_OK
     for artifact in (
@@ -88,7 +110,7 @@ def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -
     ):
         assert (tmp_path / artifact).exists(), artifact
 
-    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    analysis = _read_json(tmp_path / "analysis_result.json")
     assert analysis["assessment_complete"] is True
     assert analysis["platforms_found"] == 1
     assert analysis["sources"]["sherlock"]["status"] == "ok"
@@ -97,84 +119,51 @@ def test_pipeline_runs_end_to_end_offline(tmp_path: Path, monkeypatch, capsys) -
     capsys.readouterr()
 
 
-def test_run_pipeline_accepts_a_path_object(tmp_path: Path, monkeypatch, capsys) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
-
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=tmp_path,
-    )
+def test_run_pipeline_accepts_a_path_object(tmp_path: Path, run_offline, capsys) -> None:
+    exit_code = run_offline(output_dir=tmp_path)
 
     assert exit_code == cli.EXIT_OK
     assert (tmp_path / "analysis_result.json").exists()
     capsys.readouterr()
 
 
-def test_pipeline_fails_when_analysis_cannot_run(tmp_path: Path, monkeypatch, capsys) -> None:
-    _patch_emailrep(monkeypatch)
+def test_pipeline_fails_when_analysis_cannot_run(
+    tmp_path: Path, run_offline, monkeypatch, capsys
+) -> None:
     monkeypatch.setattr(cli, "enrich_social", lambda **kwargs: {"ok": False})
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-    )
+    exit_code = run_offline(output_dir=str(tmp_path))
 
     assert exit_code == cli.EXIT_FAILED
     assert "Risk analysis failed" in capsys.readouterr().err
 
 
-def test_missing_sherlock_is_reported_as_incomplete(tmp_path: Path, monkeypatch, capsys) -> None:
-    _patch_emailrep(monkeypatch)
+def test_missing_sherlock_is_reported_as_incomplete(
+    tmp_path: Path, run_offline, monkeypatch, capsys
+) -> None:
     monkeypatch.setattr(enrich.shutil, "which", lambda _: None)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-    )
+    exit_code = run_offline(output_dir=str(tmp_path))
 
     assert exit_code == cli.EXIT_OK
-    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    analysis = _read_json(tmp_path / "analysis_result.json")
     assert analysis["assessment_complete"] is False
     assert analysis["risk_score"] is None
     capsys.readouterr()
 
 
 def test_baseline_comparison_writes_diff_and_report_section(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
 
+    assert run_offline(output_dir=str(baseline)) == cli.EXIT_OK
     assert (
-        cli.run_pipeline(
-            name="Jane Doe",
-            username="janedoe",
-            email="janedoe@example.com",
-            output_dir=str(baseline),
-        )
-        == cli.EXIT_OK
-    )
-    assert (
-        cli.run_pipeline(
-            name="Jane Doe",
-            username="janedoe",
-            email="janedoe@example.com",
-            output_dir=str(current),
-            baseline_dir=str(baseline),
-        )
-        == cli.EXIT_OK
+        run_offline(output_dir=str(current), baseline_dir=str(baseline)) == cli.EXIT_OK
     )
 
-    diff = json.loads((current / "run_diff.json").read_text(encoding="utf-8"))
+    diff = _read_json(current / "run_diff.json")
     assert diff["unchanged"] == 1
     assert diff["score_delta"] == 0
     html = (current / "report_janedoe.html").read_text(encoding="utf-8")
@@ -183,11 +172,8 @@ def test_baseline_comparison_writes_diff_and_report_section(
 
 
 def test_verify_flag_records_confirmation_in_the_analysis(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
-
     class _Page:
         status_code = 200
         content = b"<h1>janedoe</h1>"
@@ -203,35 +189,24 @@ def test_verify_flag_records_confirmation_in_the_analysis(
     )
     monkeypatch.setattr(verify_module, "requests", stub)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-        verify=True,
-    )
+    exit_code = run_offline(output_dir=str(tmp_path), verify=True)
 
     assert exit_code == cli.EXIT_OK
     assert (tmp_path / "verified_janedoe.json").exists()
-    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    analysis = _read_json(tmp_path / "analysis_result.json")
     assert analysis["platforms_found"] == 1
     assert analysis["sources"]["verification"]["status"] == "ok"
     capsys.readouterr()
 
 
 def test_baseline_that_is_the_output_directory_is_rejected(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
     # Stubbed only so a regression fails offline and fast instead of running a
     # real Sherlock scan before it notices the guard is gone.
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     monkeypatch.chdir(tmp_path)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
+    exit_code = run_offline(
         output_dir="run",
         baseline_dir=str(tmp_path / "run"),
     )
@@ -263,16 +238,11 @@ def test_output_path_that_is_a_file_is_reported_before_the_baseline(
 
 
 def test_history_dir_equal_to_the_output_directory_is_rejected(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     monkeypatch.chdir(tmp_path)
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
+    exit_code = run_offline(
         output_dir="run",
         history_dir=str(tmp_path / "run"),
     )
@@ -282,9 +252,7 @@ def test_history_dir_equal_to_the_output_directory_is_rejected(
     assert not (tmp_path / "run").exists()
 
 
-def test_cli_forwards_the_history_flag(tmp_path: Path, monkeypatch, capsys) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
+def test_cli_forwards_the_history_flag(tmp_path: Path, offline, capsys) -> None:
     root = tmp_path / "reports"
     run_dir = root / "2026-12-05"
 
@@ -309,27 +277,18 @@ def test_cli_forwards_the_history_flag(tmp_path: Path, monkeypatch, capsys) -> N
 
 
 def test_history_dir_records_runs_and_shows_the_trend(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     root = tmp_path / "reports"
     first = root / "2026-12-05"
     second = root / "2026-12-12"
 
     for run_dir in (first, second):
         assert (
-            cli.run_pipeline(
-                name="Jane Doe",
-                username="janedoe",
-                email="janedoe@example.com",
-                output_dir=str(run_dir),
-                history_dir=str(root),
-            )
-            == cli.EXIT_OK
+            run_offline(output_dir=str(run_dir), history_dir=str(root)) == cli.EXIT_OK
         )
 
-    history = json.loads((second / "history.json").read_text(encoding="utf-8"))
+    history = _read_json(second / "history.json")
     assert history["count"] == 2
     assert history["score_delta"] == 0
     html = (second / "report_janedoe.html").read_text(encoding="utf-8")
@@ -338,17 +297,12 @@ def test_history_dir_records_runs_and_shows_the_trend(
 
 
 def test_history_dir_that_is_a_file_fails_the_run(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     marker = tmp_path / "not-a-directory"
     marker.write_text("x", encoding="utf-8")
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
+    exit_code = run_offline(
         output_dir=str(tmp_path / "run"),
         history_dir=str(marker),
     )
@@ -358,26 +312,18 @@ def test_history_dir_that_is_a_file_fails_the_run(
 
 
 def test_failed_verification_is_reported_as_an_error(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, run_offline, monkeypatch, capsys
 ) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
     monkeypatch.setattr(
         cli,
         "verify_profiles",
         lambda **kwargs: {"ok": False, "error": "enriched data missing"},
     )
 
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
-        output_dir=str(tmp_path),
-        verify=True,
-    )
+    exit_code = run_offline(output_dir=str(tmp_path), verify=True)
 
     assert exit_code == cli.EXIT_OK
-    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    analysis = _read_json(tmp_path / "analysis_result.json")
     verification = analysis["sources"]["verification"]
     assert verification["status"] == "error"
     assert verification["detail"] == "enriched data missing"
@@ -385,14 +331,10 @@ def test_failed_verification_is_reported_as_an_error(
     capsys.readouterr()
 
 
-def test_unreadable_baseline_fails_the_run(tmp_path: Path, monkeypatch, capsys) -> None:
-    _patch_emailrep(monkeypatch)
-    _patch_sherlock(monkeypatch)
-
-    exit_code = cli.run_pipeline(
-        name="Jane Doe",
-        username="janedoe",
-        email="janedoe@example.com",
+def test_unreadable_baseline_fails_the_run(
+    tmp_path: Path, run_offline, capsys
+) -> None:
+    exit_code = run_offline(
         output_dir=str(tmp_path),
         baseline_dir=str(tmp_path / "absent"),
     )
@@ -406,20 +348,7 @@ def test_baseline_for_another_subject_is_refused_before_any_write(
 ) -> None:
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
-    baseline.mkdir()
-    (baseline / "analysis_result.json").write_text(
-        json.dumps(
-            {
-                "schema_version": 1,
-                "username": "johndoe",
-                "risk_score": 0,
-                "flag": "Low Risk",
-                "platforms_found": 0,
-                "platforms": [],
-            }
-        ),
-        encoding="utf-8",
-    )
+    _write_analysis(baseline, username="johndoe")
 
     exit_code = run_offline(output_dir=str(current), baseline_dir=str(baseline))
 
@@ -450,20 +379,7 @@ def test_baseline_failure_during_the_comparison_fails_the_run(
 ) -> None:
     baseline = tmp_path / "baseline"
     current = tmp_path / "current"
-    baseline.mkdir()
-    (baseline / "analysis_result.json").write_text(
-        json.dumps(
-            {
-                "schema_version": 1,
-                "username": "janedoe",
-                "risk_score": 0,
-                "flag": "Low Risk",
-                "platforms_found": 0,
-                "platforms": [],
-            }
-        ),
-        encoding="utf-8",
-    )
+    _write_analysis(baseline)
 
     def fail_comparison(*args: object, **kwargs: object) -> None:
         raise BaselineError("the baseline changed during the scan")
@@ -592,7 +508,7 @@ def test_verification_that_cannot_be_saved_keeps_the_run_going(
     exit_code = run_offline(output_dir=str(tmp_path), verify=True)
 
     assert exit_code == cli.EXIT_OK
-    analysis = json.loads((tmp_path / "analysis_result.json").read_text(encoding="utf-8"))
+    analysis = _read_json(tmp_path / "analysis_result.json")
     verification = analysis["sources"]["verification"]
     assert verification["status"] == "error"
     assert "could not save the verification" in verification["detail"]
